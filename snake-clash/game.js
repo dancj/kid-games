@@ -29,7 +29,7 @@ const RIVAL_SKINS = [
 const BALL_COLORS = ['#ffd23f', '#e63946', '#2fb3a8', '#ff8fc7', '#b6e26a'];
 
 /* ============================== STATE ============================== */
-const state = { player: null, rivals: [], balls: [], seed: 1, over: false };
+const state = { player: null, rivals: [], balls: [], gulps: [], seed: 1, over: false };
 
 /* Seeded LCG — same seed, same game (so the tests can pin it down). */
 function rnd(s) {
@@ -81,6 +81,7 @@ function startGame(seed) {
   state.seed = seed;
   state.over = false;
   state.balls = [];
+  state.gulps = [];
   state.player = { id: 'you', cells: [], dir: 'right', nextDir: 'right', alive: true, skin: { body: '#5cb85c', head: '#2f7d4f' } };
   state.player.cells = [{ x: 5, y: 9 }, { x: 4, y: 9 }, { x: 3, y: 9 }];
   state.rivals = [];
@@ -130,6 +131,8 @@ const grow = (sn, n) => {
 /* One tick: everybody moves, then we work out who bumped into whom.
    Bumping a snake SHORTER than you: you swallow it and grow. Bumping a BIGGER
    one: you're done. Same size: you slide past each other, no harm done.
+   The player only ever loses by bumping into a bigger snake themselves.
+   s.gulps lists where the player swallowed a snake this tick (for the 💥).
    Returns 'ok' | 'eat' | 'dead' (for the player). */
 function tick(s) {
   if (s.over) return 'dead';
@@ -144,6 +147,7 @@ function tick(s) {
 
   const doomed = new Set();
   const gains = new Map();
+  s.gulps = [];
 
   // snake vs snake — sizes are compared as they stood at the start of the tick
   for (const { sn, size } of before) {
@@ -151,8 +155,11 @@ function tick(s) {
       if (other.sn === sn) continue;                       // your own body is safe to cross
       const bumped = other.cells.some((seg) => same(seg, sn.head)) || same(other.sn.head, sn.head);
       if (!bumped || size === other.size) continue;        // same size: no harm either way
-      if (size > other.size) gains.set(sn, Math.max(2, Math.floor(other.size / 2)));
-      else doomed.add(sn);
+      if (size > other.size) {
+        gains.set(sn, Math.max(2, Math.floor(other.size / 2)));
+        if (other.sn !== s.player) doomed.add(other.sn);   // swallowed
+        if (sn === s.player && !s.gulps.some((g) => same(g, sn.head))) s.gulps.push(sn.head);
+      } else doomed.add(sn);
     }
   }
 
@@ -190,9 +197,9 @@ function tick(s) {
 }
 
 /* ============================== DRAWING ============================== */
-/* The board is built once and then nudged: each segment keeps its own element
-   and CSS eases it to its new square, so the snakes glide instead of snapping.
-   drawBoard() is the from-scratch version — used for the first paint. */
+/* The board is built once and then nudged: each segment keeps its own element,
+   and a requestAnimationFrame loop slides it toward its next square every frame,
+   so the snakes glide instead of snapping. drawBoard() is the first paint. */
 function drawBoard(s) {
   let grid = '';
   for (let y = 0; y < ROWS; y++) {
@@ -202,7 +209,7 @@ function drawBoard(s) {
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${COLS} ${ROWS}" class="board">
     <rect x="0" y="0" width="${COLS}" height="${ROWS}" fill="#b8e394"/>
-    ${grid}<g id="ballLayer"></g><g id="snakeLayer"></g></svg>`;
+    ${grid}<g id="ballLayer"></g><g id="snakeLayer"></g><g id="boomLayer"></g></svg>`;
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -212,41 +219,50 @@ const el = (tag, attrs) => {
   return n;
 };
 
-/* Move a node, but never let it slide across the whole board: a snake that
-   wrapped round the edge (or a rival that just hatched) must teleport. */
-function place(node, x, y, angle) {
-  const prev = node._at;
-  const jump = !prev || Math.abs(prev.x - x) > 1.01 || Math.abs(prev.y - y) > 1.01;
-  if (jump) node.style.transition = 'none';
-  node.setAttribute('transform', `translate(${x} ${y})${angle === undefined ? '' : ` rotate(${angle} .5 .5)`}`);
-  if (jump) {
-    void node.getBoundingClientRect();     // let the jump land before easing resumes
-    node.style.transition = '';
-  }
-  node._at = { x, y };
+/* Where a segment is drawn part-way (t: 0..1) through its move from a to b.
+   Over an edge it slides out for the first half, then in from the far side;
+   a fresh hatch (more than a square away) just appears. */
+function slide(a, b, t) {
+  let dx = b.x - a.x, dy = b.y - a.y;
+  if (Math.abs(dx) > 1) dx -= Math.sign(dx) * COLS;
+  if (Math.abs(dy) > 1) dy -= Math.sign(dy) * ROWS;
+  if (Math.abs(dx) > 1 || Math.abs(dy) > 1) return b;
+  return t < .5 ? { x: a.x + dx * t, y: a.y + dy * t } : { x: b.x - dx * (1 - t), y: b.y - dy * (1 - t) };
 }
 
-const skins = new Map();   // snake id -> { g, segs, eyes }
+const skins = new Map();   // snake id -> { g, segs, eyes, halo, from, to, dir }
 
+/* Called once per tick: add/remove segments, recolor, and remember where each
+   segment is gliding from and to. glide() does the per-frame positioning. */
 function renderSnakes(s) {
   const layer = $('snakeLayer');
   const alive = snakes(s).sort((a, b) => len(a) - len(b));   // big snakes ride on top
 
   for (const [id, kit] of skins) {
+    if (id === 'you' && s.over) continue;   // a crashed player stays put for the crash animation
     if (!alive.some((sn) => sn.id === id)) { kit.g.remove(); skins.delete(id); }
   }
 
   for (const sn of alive) {
     let kit = skins.get(sn.id);
     if (!kit) {
-      const g = el('g', {});
+      const you = sn === s.player;
+      const g = el('g', { class: you ? 'you' : 'rival' });
       const eyes = el('g', { class: 'eyes' });
       for (const side of [-1, 1]) {
         eyes.appendChild(el('circle', { cx: .66, cy: .5 + side * .22, r: .14, fill: '#fff' }));
         eyes.appendChild(el('circle', { cx: .72, cy: .5 + side * .22, r: .07, fill: '#3a3a48' }));
       }
-      kit = { g, segs: [], eyes };
+      kit = { g, segs: [], eyes, halo: null };
       g.appendChild(eyes);
+      if (you) {   // a pulsing ring round your head, plus a YOU tag for the first few seconds
+        kit.halo = el('g', { class: 'halo' });
+        kit.halo.appendChild(el('circle', { cx: .5, cy: .5, r: .95 }));
+        const tag = el('text', { x: .5, y: -.45, class: 'tag' });
+        tag.textContent = 'YOU';
+        kit.halo.appendChild(tag);
+        g.appendChild(kit.halo);
+      }
       layer.appendChild(g);
       skins.set(sn.id, kit);
     }
@@ -263,10 +279,36 @@ function renderSnakes(s) {
       const r = kit.segs[i];
       r.setAttribute('fill', i === 0 ? sn.skin.head : sn.skin.body);
       r.setAttribute('opacity', i && i % 2 ? .9 : 1);
-      place(r, c.x + .05, c.y + .05);
     });
-    place(kit.eyes, sn.cells[0].x, sn.cells[0].y, ANGLE[sn.dir]);
+    const to = sn.cells.slice();
+    kit.from = kit.to || to;
+    kit.to = to;
+    kit.dir = sn.dir;
   }
+}
+
+function glide(t) {
+  for (const kit of skins.values()) {
+    kit.to.forEach((b, i) => {
+      const { x, y } = slide(kit.from[i] || kit.from[kit.from.length - 1], b, t);
+      kit.segs[i].setAttribute('transform', `translate(${x + .05} ${y + .05})`);
+      if (i) return;
+      kit.eyes.setAttribute('transform', `translate(${x} ${y}) rotate(${ANGLE[kit.dir]} .5 .5)`);
+      if (kit.halo) kit.halo.setAttribute('transform', `translate(${x} ${y})`);
+    });
+  }
+}
+
+/* 💥 a jagged yellow star with the emoji on top, centred on `at`: big when you
+   crash, small ('gulp', pops and fades) when you swallow a snake. */
+function boomSvg(at, kind = 'crash') {
+  const pts = Array.from({ length: 16 }, (_, i) => {
+    const r = i % 2 ? .75 : 1.6, a = (i * Math.PI) / 8;
+    return `${(Math.cos(a) * r).toFixed(2)},${(Math.sin(a) * r).toFixed(2)}`;
+  }).join(' ');
+  return `<g transform="translate(${at.x} ${at.y})${kind === 'gulp' ? ' scale(.6)' : ''}"><g class="boom ${kind}">
+    <polygon points="${pts}" fill="#ffd23f" stroke="#e63946" stroke-width=".15" stroke-linejoin="round"/>
+    <text y=".45" font-size="1.3" text-anchor="middle">💥</text></g></g>`;
 }
 
 function renderBalls(s) {
@@ -276,21 +318,63 @@ function renderBalls(s) {
 }
 
 /* ============================== LOOP + UI ============================== */
-let timer = null;
+/* One requestAnimationFrame loop: a game tick every speedOf() ms, and every
+   frame in between slides the snakes toward their next square. */
+let raf = 0, tickAt = 0, playAt = 0, crashAt = 0;
+const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-function loop() {
-  const res = tick(state);
-  render();
-  if (res === 'dead') return gameOver();
-  timer = setTimeout(loop, speedOf(state));
+function frame(now) {
+  if (crashAt) return crashing(now);
+  const ms = speedOf(state);
+  if (now - tickAt > ms * 3) tickAt = now - ms;   // back from a hidden tab: carry on, no fast-forward
+  if (now - tickAt >= ms) {
+    tickAt += ms;
+    const res = tick(state);
+    render();
+    if (res === 'dead') { glide(1); return crash(now); }
+  }
+  glide(still ? 1 : Math.min(1, Math.max(0, (now - tickAt) / speedOf(state))));
+  const you = skins.get('you');
+  if (you && now - playAt > 4000) you.halo.classList.add('settled');
+  raf = requestAnimationFrame(frame);
+}
+
+/* The crash: everything freezes, the board shakes, a 💥 pops where you hit and
+   your snake bursts into tumbling pieces. The game-over card waits its turn. */
+function crash(now) {
+  crashAt = now;
+  const you = skins.get('you'), head = state.player.cells[0], d = DIRS[state.player.dir];
+  you.eyes.remove();
+  you.halo.remove();
+  $('snakeLayer').appendChild(you.g);
+  $('boomLayer').innerHTML = boomSvg({ x: head.x + .5 + d.x / 2, y: head.y + .5 + d.y / 2 });
+  $('board').querySelector('svg').classList.add('shake');
+  raf = requestAnimationFrame(frame);
+}
+
+function crashing(now) {
+  const kit = skins.get('you');
+  const t = still ? 1 : Math.min(1, (now - crashAt) / 700);
+  const e = 1 - (1 - t) * (1 - t);   // ease-out: fast burst, gentle landing
+  kit.to.forEach((c, i) => {
+    const a = i * 2.4, r = e * (1.5 + (i % 3) * .6);   // golden-angle spread so pieces fan out evenly
+    kit.segs[i].setAttribute('transform',
+      `translate(${c.x + .05 + Math.cos(a) * r} ${c.y + .05 + Math.sin(a) * r}) rotate(${e * (i % 2 ? 200 : -200)} .45 .45)`);
+  });
+  kit.g.setAttribute('opacity', 1 - t);
+  if (now - crashAt < 1300) raf = requestAnimationFrame(frame); else gameOver();
 }
 
 function render() {
   const board = $('board');
   if (!board.querySelector('svg')) { board.innerHTML = drawBoard(state); skins.clear(); }
-  board.querySelector('svg').style.setProperty('--tick', `${speedOf(state)}ms`);
   renderBalls(state);
   renderSnakes(state);
+  for (const g of state.gulps) {
+    $('boomLayer').insertAdjacentHTML('beforeend', boomSvg({ x: g.x + .5, y: g.y + .5 }, 'gulp'));
+    const b = $('boomLayer').lastElementChild;
+    setTimeout(() => b.remove(), 600);
+  }
 
   $('score').textContent = `🐍 ${len(state.player)}`;
   $('best').textContent = `🏆 ${best()}`;
@@ -302,7 +386,7 @@ const best = () => { try { return +localStorage.getItem(BEST_KEY) || 0; } catch 
 const saveBest = (n) => { try { if (n > best()) localStorage.setItem(BEST_KEY, n); } catch { /* private mode */ } };
 
 function gameOver() {
-  clearTimeout(timer);
+  cancelAnimationFrame(raf);
   const score = len(state.player);
   const wasBest = score > best();
   saveBest(score);
@@ -312,14 +396,18 @@ function gameOver() {
 }
 
 function play() {
-  clearTimeout(timer);
+  cancelAnimationFrame(raf);
+  crashAt = 0;
   startGame(Date.now() % 233280);
   $('board').innerHTML = '';
   skins.clear();
   $('overlay-over').classList.add('hidden');
   show('screen-play');
   render();
-  timer = setTimeout(loop, 900);   // a beat to get your finger ready
+  glide(1);
+  playAt = performance.now();
+  tickAt = playAt + 900;   // a beat to get your finger ready
+  raf = requestAnimationFrame(frame);
 }
 
 function show(id) {
@@ -354,11 +442,6 @@ if (typeof document !== 'undefined' && document.addEventListener) {
   });
   $('best').textContent = `🏆 ${best()}`;
 
-  document.addEventListener('visibilitychange', () => {
-    if (!state.player || state.over) return;
-    clearTimeout(timer);
-    if (!document.hidden) timer = setTimeout(loop, speedOf(state));
-  });
   window.addEventListener('beforeunload', (e) => {
     if (state.player && !state.over && len(state.player) > BABY) { e.preventDefault(); e.returnValue = ''; }
   });

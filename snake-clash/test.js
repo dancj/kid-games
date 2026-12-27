@@ -27,7 +27,7 @@ global.document = {
 };
 
 const src = fs.readFileSync(path.join(__dirname, 'game.js'), 'utf8');
-eval(src + '\nmodule.exports = { COLS, ROWS, BABY, BALLS, SLOW, FAST, state, startGame, tick, turn, drawBoard, len, hatch, speedOf };');
+eval(src + '\nmodule.exports = { COLS, ROWS, BABY, BALLS, SLOW, FAST, state, startGame, tick, turn, drawBoard, len, hatch, speedOf, slide, boomSvg };');
 const g = module.exports;
 
 const ok = (svg, label) => assert(svg.includes('<svg') && !svg.includes('undefined') && !svg.includes('NaN'), `bad svg: ${label}`);
@@ -83,7 +83,22 @@ const wasLen = g.len(s.player);
 assert(g.tick(s) === 'eat', 'bumping a smaller snake eats it');
 assert(g.len(s.player) > wasLen, 'swallowing a snake makes you longer');
 assert(!s.over, 'you survive eating a smaller snake');
-assert(s.rivals.every((r) => r.alive && g.len(r) === g.BABY || g.len(r) > 0), 'an eaten rival hatches again');
+assert(small.alive && g.len(small) === g.BABY, 'an eaten rival is swallowed and hatches again as a baby');
+assert(s.gulps.length === 1 && s.gulps[0].x === 6 && s.gulps[0].y === 5, 'a 💥 marks where you swallowed it');
+
+// a bigger rival running into your side doesn't end your run — only your own head can
+g.startGame(27);
+clear(s);
+s.player.cells = [{ x: 5, y: 5 }, { x: 4, y: 5 }, { x: 3, y: 5 }];
+s.player.dir = s.player.nextDir = 'right';
+const bully = s.rivals[0];
+bully.alive = true;
+bully.cells = [{ x: 4, y: 4 }, { x: 4, y: 3 }, { x: 4, y: 2 }, { x: 4, y: 1 }, { x: 4, y: 0 }];
+bully.dir = bully.nextDir = 'down';
+s.balls = [{ x: 4, y: 6, color: '#ffd23f' }];   // lures it straight down through your body
+assert(g.tick(s) !== 'dead' && !s.over, 'getting bumped by a bigger snake is not your fault');
+assert(g.len(bully) > 5 && bully.cells[0].x === 4 && bully.cells[0].y === 5, 'the bully really did bump you');
+assert(s.gulps.length === 0, 'no 💥 when nothing got swallowed by you');
 
 // a bigger snake eats you
 g.startGame(33);
@@ -142,5 +157,17 @@ for (let i = 0; i < 60 && !s.over; i++) {
   assert(s.rivals.every((r) => r.cells.every((c) => c.x >= 0 && c.y >= 0 && c.x < g.COLS && c.y < g.ROWS)), `rivals stay on the board on tick ${i}`);
 }
 ok(g.drawBoard(s), 'board after a long run');
+
+// drawing: segments glide between squares, slide through the edges, hatchlings pop in
+const at = (p, x, y) => Math.abs(p.x - x) < 1e-9 && Math.abs(p.y - y) < 1e-9;
+assert(at(g.slide({ x: 3, y: 4 }, { x: 4, y: 4 }, .5), 3.5, 4), 'halfway between squares');
+assert(at(g.slide({ x: g.COLS - 1, y: 4 }, { x: 0, y: 4 }, .25), g.COLS - .75, 4), 'slides out the right edge...');
+assert(at(g.slide({ x: g.COLS - 1, y: 4 }, { x: 0, y: 4 }, .75), -.25, 4), '...then in from the left');
+assert(at(g.slide({ x: 5, y: 0 }, { x: 5, y: g.ROWS - 1 }, .75), 5, g.ROWS - .75), 'the top edge wraps smoothly too');
+assert(at(g.slide({ x: 2, y: 2 }, { x: 15, y: 9 }, .5), 15, 9), 'a new hatchling just appears');
+
+// the crash burst draws cleanly, even right on the edge
+ok(`<svg>${g.boomSvg({ x: 0, y: 6.5 })}</svg>`, 'crash burst');
+ok(`<svg>${g.boomSvg({ x: 3.5, y: 2.5 }, 'gulp')}</svg>`, 'gulp burst');
 
 console.log('all checks passed');
