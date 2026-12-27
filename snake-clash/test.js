@@ -27,7 +27,7 @@ global.document = {
 };
 
 const src = fs.readFileSync(path.join(__dirname, 'game.js'), 'utf8');
-eval(src + '\nmodule.exports = { COLS, ROWS, BABY, BALLS, SLOW, FAST, state, startGame, tick, turn, drawBoard, len, hatch, speedOf, slide, boomSvg };');
+eval(src + '\nmodule.exports = { COLS, ROWS, BABY, BALLS, SLOW, FAST, state, startGame, tick, turn, drawBoard, len, hatch, speedOf, slide, boomSvg, LEVELS, thumbSvg };');
 const g = module.exports;
 
 const ok = (svg, label) => assert(svg.includes('<svg') && !svg.includes('undefined') && !svg.includes('NaN'), `bad svg: ${label}`);
@@ -38,7 +38,7 @@ const clear = (s) => { s.balls = []; park(s); };
 g.startGame(7);
 const s = g.state;
 assert(g.len(s.player) === g.BABY, 'you start as a baby snake');
-assert(s.rivals.length === 3 && s.rivals.every((r) => r.alive && g.len(r) === g.BABY), 'rivals hatch as babies too');
+assert(s.rivals.length === g.LEVELS[0].rivals && s.rivals.every((r) => r.alive && g.len(r) === g.BABY), 'rivals hatch as babies too');
 assert(s.balls.length === g.BALLS, 'the field is stocked with balls');
 ok(g.drawBoard(s), 'fresh board');
 
@@ -86,7 +86,7 @@ assert(!s.over, 'you survive eating a smaller snake');
 assert(small.alive && g.len(small) === g.BABY, 'an eaten rival is swallowed and hatches again as a baby');
 assert(s.gulps.length === 1 && s.gulps[0].x === 6 && s.gulps[0].y === 5, 'a 💥 marks where you swallowed it');
 
-// a bigger rival running into your side doesn't end your run — only your own head can
+// a rival that runs into you crashes — even a big one — and you gobble it up
 g.startGame(27);
 clear(s);
 s.player.cells = [{ x: 5, y: 5 }, { x: 4, y: 5 }, { x: 3, y: 5 }];
@@ -95,24 +95,25 @@ const bully = s.rivals[0];
 bully.alive = true;
 bully.cells = [{ x: 4, y: 4 }, { x: 4, y: 3 }, { x: 4, y: 2 }, { x: 4, y: 1 }, { x: 4, y: 0 }];
 bully.dir = bully.nextDir = 'down';
-s.balls = [{ x: 4, y: 6, color: '#ffd23f' }];   // lures it straight down through your body
-assert(g.tick(s) !== 'dead' && !s.over, 'getting bumped by a bigger snake is not your fault');
-assert(g.len(bully) > 5 && bully.cells[0].x === 4 && bully.cells[0].y === 5, 'the bully really did bump you');
-assert(s.gulps.length === 0, 'no 💥 when nothing got swallowed by you');
+s.walls = [{ x: 3, y: 4 }, { x: 5, y: 4 }];   // boxed in: its only way is down, into you
+assert(g.tick(s) === 'eat' && !s.over, 'a snake crashing into you is not your fault');
+assert(g.len(bully) === g.BABY, 'the crashed rival hatches again as a baby');
+assert(g.len(s.player) === 5, 'and you gobble it up');
+assert(s.gulps.length === 1 && s.gulps[0].x === 4 && s.gulps[0].y === 5, 'a 💥 marks the crash');
 
-// a bigger snake eats you
-g.startGame(33);
+// ...but given any way out, rivals steer around you
+g.startGame(27);
 clear(s);
 s.player.cells = [{ x: 5, y: 5 }, { x: 4, y: 5 }, { x: 3, y: 5 }];
 s.player.dir = s.player.nextDir = 'right';
-const big = s.rivals[0];
-big.alive = true;
-big.cells = [{ x: 6, y: 5 }, { x: 6, y: 6 }, { x: 6, y: 7 }, { x: 6, y: 8 }, { x: 6, y: 9 }];
-big.dir = big.nextDir = 'up';
-assert(g.tick(s) === 'dead', 'bumping a bigger snake ends your run');
-assert(s.over, 'game over');
-assert(g.tick(s) === 'dead', 'a dead snake stays dead');
-ok(g.drawBoard(s), 'board after being eaten');
+const dodger = s.rivals[0];
+dodger.alive = true;
+dodger.cells = [{ x: 4, y: 4 }, { x: 4, y: 3 }, { x: 4, y: 2 }];
+dodger.dir = dodger.nextDir = 'down';
+s.balls = [{ x: 4, y: 6, color: '#ffd23f' }];   // the ball is right behind you
+g.tick(s);
+assert(dodger.cells[0].y === 4 && g.len(dodger) === 3, 'the rival turns away instead of crashing');
+assert(s.gulps.length === 0, 'no 💥 when nobody crashed');
 
 // same size: nobody gets hurt
 g.startGame(41);
@@ -169,5 +170,43 @@ assert(at(g.slide({ x: 2, y: 2 }, { x: 15, y: 9 }, .5), 15, 9), 'a new hatchling
 // the crash burst draws cleanly, even right on the edge
 ok(`<svg>${g.boomSvg({ x: 0, y: 6.5 })}</svg>`, 'crash burst');
 ok(`<svg>${g.boomSvg({ x: 3.5, y: 2.5 }, 'gulp')}</svg>`, 'gulp burst');
+
+// rocks: crash into one and your run is over
+g.startGame(3, 1);
+clear(s);
+s.walls = [{ x: 6, y: 5 }];
+s.player.cells = [{ x: 5, y: 5 }, { x: 4, y: 5 }, { x: 3, y: 5 }];
+s.player.dir = s.player.nextDir = 'right';
+assert(g.tick(s) === 'dead' && s.over, 'rocks are hard');
+
+// reach the goal and you win the level
+g.startGame(3);
+clear(s);
+s.player.cells = [{ x: 5, y: 5 }, { x: 4, y: 5 }, { x: 3, y: 5 }];
+s.player.dir = s.player.nextDir = 'right';
+s.goal = 4;
+s.balls = [{ x: 6, y: 5, color: '#ffd23f' }];
+assert(g.tick(s) === 'win' && s.won && s.over, 'growing to the goal wins');
+assert(g.tick(s) === 'win', 'a won level stays won');
+
+// every map is the right size, starts you on clear grass, and gets harder
+g.LEVELS.forEach((lv, i) => {
+  assert(lv.map.length === 0 || (lv.map.length === g.ROWS && lv.map.every((row) => row.length === g.COLS)), `level ${i + 1} map is ${g.COLS}x${g.ROWS}`);
+  assert(!lv.walls.some((w) => w.y === 9), `level ${i + 1} keeps row 9 clear for your start`);
+  assert(i === 0 || lv.goal > g.LEVELS[i - 1].goal, `level ${i + 1} asks for a longer snake`);
+  ok(g.thumbSvg(lv), `level ${i + 1} preview`);
+  g.startGame(i + 1, i);
+  ok(g.drawBoard(s), `level ${i + 1} board`);
+  assert(s.rivals.length === lv.rivals, `level ${i + 1} has its rivals`);
+});
+
+// on the maze, nothing ever lands on a rock
+g.startGame(99, g.LEVELS.length - 1);
+const onRock = (c) => s.walls.some((w) => w.x === c.x && w.y === c.y);
+for (let i = 0; i < 80 && !s.over; i++) {
+  g.tick(s);
+  assert(!s.balls.some(onRock), `no balls on rocks, tick ${i}`);
+  assert(s.rivals.every((r) => !r.cells.some(onRock)), `no rivals on rocks, tick ${i}`);
+}
 
 console.log('all checks passed');

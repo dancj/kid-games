@@ -39,13 +39,28 @@ button { font-family: inherit; color: inherit; border: none; cursor: pointer; }
 /* title */
 .title-card {
   background: #fff; border-radius: 28px; padding: 34px 40px; text-align: center;
-  max-width: 460px; box-shadow: 0 16px 40px rgba(31, 77, 51, .22);
+  max-width: 540px; box-shadow: 0 16px 40px rgba(31, 77, 51, .22);
 }
 .title-snake { font-size: 4.5rem; }
 .title-card h2 { font-size: 1.7rem; margin: 6px 0; }
 .title-card p { color: #5d7d6b; margin-bottom: 14px; }
 .title-card .tip { font-size: .9rem; margin-bottom: 22px; }
 .pill.rival { color: #6b3fb0; }
+
+/* level picker */
+.levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.level-card {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px;
+  background: #f3fbe9; border-radius: 16px; padding: 8px; font-size: 1.1rem; font-weight: 700;
+  box-shadow: 0 4px 0 rgba(31, 77, 51, .25);
+}
+.level-card svg { display: block; width: 100%; border-radius: 8px; }
+.level-card:active { transform: translateY(3px); box-shadow: none; }
+.level-card.locked { filter: grayscale(1); opacity: .55; cursor: default; }
+.level-card.locked::after {
+  content: '🔒'; position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center; font-size: 2rem;
+}
 
 .big-btn {
   background: linear-gradient(180deg, #6ecf6e, var(--leaf));
@@ -112,6 +127,7 @@ button { font-family: inherit; color: inherit; border: none; cursor: pointer; }
 /* portrait: the board keeps its shape, just smaller */
 @media (max-aspect-ratio: 4/5) {
   .top-bar h1 { font-size: 1.3rem; }
+  .title-card { padding: 26px 22px; }
   .board { max-height: 60dvh; }
 }
 
