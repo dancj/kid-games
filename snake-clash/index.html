@@ -13,9 +13,9 @@
 <header class="top-bar">
   <h1>🐍 Snake Clash</h1>
   <div class="hud">
+    <span id="level" class="pill">⭐ Level 1</span>
     <span id="score" class="pill">🐍 3</span>
     <span id="rivalSize" class="pill rival">Biggest rival: 3</span>
-    <span id="best" class="pill">🏆 0</span>
   </div>
 </header>
 
@@ -23,12 +23,11 @@
 <div id="screen-title" class="screen active">
   <div class="title-card">
     <div class="title-snake">🐍</div>
-    <h2>Grow the longest snake!</h2>
-    <p>You start as a baby snake. Slither around and gobble the little balls to get longer.
-      Other snakes are hungry too — bump into one <b>smaller</b> than you and you eat it!
-      Bump into a <b>bigger</b> one and you're lunch.</p>
-    <p class="tip">No walls — slither off the edge and you pop out the other side. Your own tail is safe too. 😌</p>
-    <button id="btnPlay" class="big-btn">Slither! 🟡</button>
+    <h2>Grow long to win each level!</h2>
+    <p>Gobble balls to grow. Bump a <b>smaller</b> snake to eat it — bump a <b>bigger</b> one and you're lunch.
+      Snakes that crash into <b>you</b> go 💥!</p>
+    <p class="tip">Reach the 🐍 number to win. Steer around the rocks. The edges are open and your own tail is safe. 😌</p>
+    <div id="levels" class="levels"></div>
   </div>
 </div>
 
@@ -41,7 +40,7 @@
 <!-- game over -->
 <div id="overlay-over" class="overlay hidden">
   <div class="over-card">
-    <div class="over-face">😵</div>
+    <div id="overFace" class="over-face">😵</div>
     <h2 id="overTitle"></h2>
     <p id="overScore"></p>
     <button id="btnAgain" class="big-btn">Play again 🐍</button>
