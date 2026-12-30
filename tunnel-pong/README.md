@@ -12,6 +12,10 @@ Touch where you want your paddle and it glides there (keep your finger down
 and it follows). Mouse pointing works too, and arrow keys / WASD on a laptop.
 The paddle moves up, down, left and right, at most `PSPEED` units/s.
 
+Dragging is allowed here on purpose, an exception to the repo's tap-only
+rule: sliding the paddle is how you put spin on the ball. Tapping alone
+still works.
+
 ## Spin
 
 Whatever way your paddle is **moving** when it hits the ball, that spin is
