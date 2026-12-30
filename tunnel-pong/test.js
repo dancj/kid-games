@@ -117,6 +117,8 @@ for (let seed = 1; seed < 40; seed++) {
   assert(Math.hypot(turtle.x, turtle.y) <= .5 + g.LEVELS[0].miss + 1e-9, 'Turtle plays to the middle');
 }
 
+assert(g.LEVELS.every((_, i) => Number.isFinite(shotFrom(i, 0, 1).shot.x)), 'every critter has a spot to aim at, even with your paddle centred');
+
 // the same setup twice in one match gives a different shot
 {
   const { st } = shotFrom(2, -1.35, 7);
@@ -135,10 +137,26 @@ for (let seed = 1; seed < 20; seed++) {
   const { st } = shotFrom(2, -1.35, seed, 0);
   const b2 = { x: 0, y: 0, z: g.D, vx: 1, vy: 0, vz: 7, sx: 2, sy: -1 };
   const shot = g.foeHit(st, b2);
-  assert(b2.vz < 0 && g.spinOf(b2) <= g.SPIN_MAX + 1e-9, 'return heads back, spin capped');
-  let hitWall = false;
-  while (b2.z > 0) { g.fly(b2, DT); if (Math.abs(b2.x) > 1.7 || Math.abs(b2.y) > 1.2) hitWall = true; }
-  if (!hitWall) assert(Math.hypot(b2.x - shot.x, b2.y - shot.y) < .1, `Fox lands on target (seed ${seed}): ${b2.x.toFixed(2)},${b2.y.toFixed(2)} vs ${shot.x},${shot.y}`);
+  assert(b2.vz < 0, 'return heads back');
+  while (b2.z > 0) g.fly(b2, DT);
+  assert(Math.hypot(b2.x - shot.x, b2.y - shot.y) < .1, `Fox lands on target (seed ${seed}): ${b2.x.toFixed(2)},${b2.y.toFixed(2)} vs ${shot.x},${shot.y}`);
+}
+
+// a critter's hit goes through the same spin cap
+{
+  const { st } = shotFrom(3, -1.35, 5, 0);
+  const b2 = { x: 0, y: 0, z: g.D, vx: 0, vy: 0, vz: 7, sx: g.SPIN_MAX, sy: 0 };
+  g.foeHit(st, b2);
+  assert(g.spinOf(b2) <= g.SPIN_MAX + 1e-9, 'critter spin capped');
+}
+
+// in a real rally, a ball reaching the far paddle comes back aimed and curved by the critter
+{
+  const st = g.startGame(2, 7);
+  st.wait = 0;
+  st.pad.x = st.target.x = -1.35;
+  Object.assign(st.ball, { x: 0, y: 0, z: g.D - .05, vx: 0, vy: 0, vz: 7, sx: 0, sy: 0 });
+  assert(g.step(st, DT) === 'foe' && st.ball.vz < 0 && st.ball.sx > 0, 'Fox returns through the shot-picker');
 }
 
 // the computer's return keeps the incoming spin and adds its own swipe

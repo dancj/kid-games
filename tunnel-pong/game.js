@@ -94,13 +94,15 @@ function fly(b, dt) {
 // Generous for little hands: any overlap of ball and paddle counts.
 const hits = (p, b) => Math.abs(b.x - p.x) <= PW / 2 + R && Math.abs(b.y - p.y) <= PH / 2 + R;
 
+const spinOf = (b) => Math.hypot(b.sx, b.sy);
+
 /* A hit adds the swipe's spin to whatever spin the ball already has: a still
    paddle sends it straight back, sweeping the other way takes it off. The total
    is capped at SPIN_MAX, keeping its direction. Both paddles go through here. */
 function addSpin(b, swipeX, swipeY) {
   b.sx += swipeX * SPIN;
   b.sy += swipeY * SPIN;
-  const m = Math.hypot(b.sx, b.sy);
+  const m = spinOf(b);
   if (m > SPIN_MAX) { b.sx *= SPIN_MAX / m; b.sy *= SPIN_MAX / m; }
 }
 
@@ -116,7 +118,6 @@ function bounce(b, p) {
   addSpin(b, p.vx, p.vy);
 }
 
-const spinOf = (b) => Math.hypot(b.sx, b.sy);
 
 /* Where a critter sends its return: a random open spot away from your paddle (or
    the middle, for Turtle), knocked off by a random miss, plus a swipe that curves
@@ -310,13 +311,15 @@ function paint(s) {
   const L = layout(s), b = L.ball;
   set($('foePad'), { x: L.foe.x, y: L.foe.y, width: L.foe.w, height: L.foe.h });
   set($('foeFace'), { x: L.foe.x + L.foe.w / 2, y: L.foe.y + L.foe.h * .7, 'font-size': L.foe.h * .7 });
-  set($('depth'), { x: L.ring.x, y: L.ring.y, width: L.ring.w, height: L.ring.h });
-  set($('shadow'), { cx: L.shadow.x, cy: L.shadow.y, rx: L.shadow.rx, ry: L.shadow.ry });
-  set($('ballGlow'), { cx: b.x, cy: b.y, r: b.r * 1.6, opacity: L.spin.toFixed(2) });
-  set($('ballBody'), { cx: b.x, cy: b.y, r: b.r });
-  set($('ballClipC'), { cx: b.x, cy: b.y, r: b.r });
-  set($('ballShine'), { cx: b.x, cy: b.y, r: b.r });
-  b.wedges.forEach((d, i) => $('wedge' + i).setAttribute('d', d));
+  if (b.show) {   // a missed ball flies behind the camera, where its sizes go negative
+    set($('depth'), { x: L.ring.x, y: L.ring.y, width: L.ring.w, height: L.ring.h });
+    set($('shadow'), { cx: L.shadow.x, cy: L.shadow.y, rx: L.shadow.rx, ry: L.shadow.ry });
+    set($('ballGlow'), { cx: b.x, cy: b.y, r: b.r * 1.6, opacity: L.spin.toFixed(2) });
+    set($('ballBody'), { cx: b.x, cy: b.y, r: b.r });
+    set($('ballClipC'), { cx: b.x, cy: b.y, r: b.r });
+    set($('ballShine'), { cx: b.x, cy: b.y, r: b.r });
+    b.wedges.forEach((d, i) => $('wedge' + i).setAttribute('d', d));
+  }
   set($('pad'), { x: L.pad.x, y: L.pad.y, width: L.pad.w, height: L.pad.h });
   set($('dot'), { cx: L.dot.x, cy: L.dot.y });
   $('ball').style.display = $('shadow').style.display = $('depth').style.display = b.show ? '' : 'none';
@@ -376,9 +379,9 @@ let next = 0;
 
 function finish(won) {
   cancelAnimationFrame(raf);
-  const lv = state.level, lastOne = lv === LEVELS.length - 1;
-  if (won) unlock(lv + 2);
-  next = won && !lastOne ? lv + 1 : lv;
+  const level = state.level, lastOne = level === LEVELS.length - 1;
+  if (won) unlock(level + 2);
+  next = won && !lastOne ? level + 1 : level;
   $('overFace').textContent = won ? '🏆' : state.lv.face;
   $('overTitle').textContent = won ? (lastOne ? 'You beat everyone!' : `You beat ${state.lv.name}!`) : `${state.lv.name} wins this time`;
   $('overScore').textContent = `${state.you} : ${state.cpu}`;
