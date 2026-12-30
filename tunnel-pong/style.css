@@ -1,0 +1,127 @@
+/* Tunnel Pong — bright neon tunnel */
+:root {
+  --ink: #3b2a7a;
+  --pad: #3ff0e0;
+  --foe: #ff5fa8;
+  font-size: 17px;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+
+body {
+  font-family: 'Fredoka', 'Chalkboard SE', 'Comic Sans MS', sans-serif;
+  color: var(--ink);
+  height: 100dvh;
+  display: flex; flex-direction: column;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 85% 12%, rgba(255, 210, 63, .45), transparent 42%),
+    linear-gradient(180deg, #e3dcff, #d4f6ff);
+}
+
+button { font-family: inherit; color: inherit; border: none; cursor: pointer; }
+.hidden { display: none !important; }
+
+.top-bar { display: flex; align-items: center; justify-content: space-between; padding: 10px 20px; }
+.top-bar h1 { font-size: 1.6rem; color: #6a4bd1; }
+.hud { display: flex; gap: 10px; }
+.pill { background: #fff; padding: 6px 14px; border-radius: 999px; font-weight: 700; box-shadow: 0 3px 8px rgba(59, 42, 122, .2); white-space: pre; }
+.pill:empty { display: none; }
+
+.screen { flex: 1; display: none; min-height: 0; }
+.screen.active { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+
+/* title */
+.title-card {
+  background: #fff; border-radius: 28px; padding: 34px 40px; text-align: center;
+  max-width: 560px; box-shadow: 0 16px 40px rgba(59, 42, 122, .22);
+}
+.title-icon { font-size: 4.5rem; }
+.title-card h2 { font-size: 1.7rem; margin: 6px 0; }
+.title-card p { color: #6b5f99; margin-bottom: 14px; }
+.title-card .tip { margin-bottom: 22px; }
+
+/* opponent picker */
+.levels { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.level-card {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  background: #f0ebff; border-radius: 18px; padding: 12px 6px; font-size: 1.1rem; font-weight: 700;
+  min-height: 96px; box-shadow: 0 4px 0 rgba(59, 42, 122, .25);
+}
+.level-card .face { font-size: 2.6rem; }
+.level-card:active { transform: translateY(3px); box-shadow: none; }
+.level-card.locked { filter: grayscale(1); opacity: .55; cursor: default; }
+.level-card.locked::after {
+  content: '🔒'; position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center; font-size: 2rem;
+}
+
+.big-btn {
+  background: linear-gradient(180deg, #8f74ff, #6a4bd1);
+  color: #fff; font-size: 1.35rem; font-weight: 700;
+  padding: 14px 34px; border-radius: 999px;
+  box-shadow: 0 5px 0 #46309a, 0 9px 18px rgba(106, 75, 209, .35);
+}
+.big-btn:active { transform: translateY(4px); box-shadow: 0 1px 0 #46309a; }
+.small-btn {
+  background: #fff; font-weight: 600; padding: 9px 18px; border-radius: 999px;
+  margin-top: 10px; box-shadow: 0 3px 0 rgba(59, 42, 122, .25);
+}
+.small-btn:active { transform: translateY(3px); box-shadow: none; }
+
+/* board: 4:3 tunnel */
+.board-wrap { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; width: 100%; padding: 0 12px; }
+.board {
+  width: min(96vw, calc((100dvh - 120px) * 4 / 3));   /* whole 4:3 tunnel, no letterbox */
+  aspect-ratio: 4 / 3;
+  border-radius: 18px;
+  box-shadow: 0 12px 30px rgba(59, 42, 122, .35);
+  touch-action: none;   /* fingers move the paddle, they don't scroll */
+}
+.ring { fill: none; stroke: rgba(255, 255, 255, .25); stroke-width: 1; }
+.lane { stroke: rgba(255, 255, 255, .2); stroke-width: 1; }
+.depth { fill: none; stroke: #fff36b; stroke-width: 2.5; opacity: .9; }
+.shadow { fill: rgba(20, 10, 60, .35); }
+.ball-stripe { fill: none; stroke: #e0561f; stroke-width: 1.5; opacity: .8; }
+.ball-glow { fill: #ff8fe0; opacity: 0; }
+.foe-pad { fill: rgba(255, 95, 168, .55); stroke: var(--foe); stroke-width: 1.5; }
+.foe-face { text-anchor: middle; }
+.pad { fill: rgba(63, 240, 224, .22); stroke: var(--pad); stroke-width: 4; }
+.dot { fill: #fff36b; stroke: #6a4bd1; stroke-width: 2; }
+.pop {
+  font: 700 30px 'Fredoka', 'Chalkboard SE', sans-serif; text-anchor: middle;
+  fill: #fff; stroke: #6a4bd1; stroke-width: 6; paint-order: stroke; opacity: 0;
+}
+.pop.show { animation: pop 1s ease-out; }
+@keyframes pop { 0% { opacity: 0; } 15% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; } }
+.hint { color: #6b5f99; font-weight: 600; padding: 8px 0 10px; }
+
+/* game over */
+.overlay {
+  position: fixed; inset: 0; z-index: 50;
+  background: rgba(43, 31, 107, .55);
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+}
+.over-card {
+  background: #fffdf5; border-radius: 28px; padding: 28px 40px; text-align: center;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, .3);
+  animation: grow .4s cubic-bezier(.2, 1.6, .4, 1);
+}
+@keyframes grow { from { transform: scale(.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.over-face { font-size: 4rem; }
+.over-card h2 { font-size: 1.7rem; margin: 4px 0; }
+.over-card p { color: #6b5f99; font-size: 1.4rem; font-weight: 700; margin-bottom: 18px; }
+
+/* portrait: picker two-up, board keeps its shape */
+@media (max-aspect-ratio: 4/5) {
+  .top-bar { flex-direction: column; gap: 6px; }
+  .top-bar h1 { font-size: 1.3rem; }
+  .title-card { padding: 26px 22px; }
+  .levels { grid-template-columns: repeat(2, 1fr); }
+  .board { width: min(96vw, 70dvh * 4 / 3); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .pop.show { opacity: 1; }
+}
