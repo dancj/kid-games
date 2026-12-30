@@ -9,7 +9,7 @@ global.localStorage = { getItem: () => null, setItem() {} };
 global.document = { addEventListener: null };   // skips the UI wiring block
 
 const src = fs.readFileSync(path.join(__dirname, 'game.js'), 'utf8');
-eval(src + '\nmodule.exports = { W, H, D, R, PW, PH, POINTS, LEVELS, startGame, serve, step, movePad, fly, hits, bounce, spinOf, layout, drawBoard, project };');
+eval(src + '\nmodule.exports = { W, H, D, R, PW, PH, POINTS, LEVELS, SPIN_MAX, addSpin, startGame, serve, step, movePad, fly, hits, bounce, spinOf, layout, drawBoard, project };');
 const g = module.exports;
 const DT = 1 / 60;
 const run = (s, secs, until) => { for (let t = 0; t < secs; t += DT) { const ev = g.step(s, DT); if (ev && (!until || ev === until)) return ev; } return ''; };
@@ -56,6 +56,22 @@ assert(c.sx > 0 && c.vx === 0, 'moving right puts right-spin on, no instant side
 for (let i = 0; i < 30; i++) g.fly(c, DT);
 assert(c.vx > 0 && c.x > 0, 'spin curves the ball the way you were moving');
 assert(Math.abs(c.sx) < 8 * .6, 'spin fades');
+
+// spin adds up: a still paddle keeps the incoming spin, sweeping the other way takes it off
+const still = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: -6, sx: 3, sy: 0, roll: 0 };
+g.bounce(still, { x: 0, y: 0, vx: 0, vy: 0 });
+assert(still.sx === 3 && still.sy === 0, 'still paddle sends the spin straight back');
+const counter = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: -6, sx: 3, sy: 0, roll: 0 };
+g.bounce(counter, { x: 0, y: 0, vx: -9, vy: 0 });
+assert(counter.sx < 3, 'sweeping the other way takes spin off');
+
+// ...but never past the maximum, and the cap keeps the spin's direction
+const stack = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: -6, sx: 0, sy: 0, roll: 0 };
+for (let i = 0; i < 10; i++) { g.bounce(stack, { x: 0, y: 0, vx: 9, vy: 0 }); stack.vz = -6; }
+assert(Math.abs(g.spinOf(stack) - g.SPIN_MAX) < 1e-9 && stack.sx > 0, 'stacked spin stops at the max');
+const diag = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: -6, sx: 4, sy: 3, roll: 0 };
+g.addSpin(diag, 9, 6.75);
+assert(Math.abs(g.spinOf(diag) - g.SPIN_MAX) < 1e-9 && Math.abs(diag.sx / diag.sy - 4 / 3) < 1e-9, 'capped spin keeps its direction');
 
 // off-centre hit angles the ball
 const d = { x: .5, y: 0, z: 0, vx: 0, vy: 0, vz: -6, sx: 0, sy: 0, roll: 0 };

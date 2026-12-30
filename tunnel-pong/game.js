@@ -17,6 +17,7 @@ const POINTS = 5;               // first to 5 wins
 const PSPEED = 9;               // your paddle's top speed (units/s)
 const SPIN = 0.6;               // paddle speed at the hit → curve (units/s² per unit/s)
 const SPIN_FADE = 0.4;          // spin dies off over time (per second)
+const SPIN_MAX = 6;             // spin adds up hit after hit, but never curves harder than this
 const ANGLE = 3;                // off-centre hits angle the ball away
 const SPEEDUP = 1.04, MAX_VZ = 14, MAX_SIDE = 5;
 const LEVEL_KEY = 'tunnelPongLevel';   // how many opponents are unlocked
@@ -88,14 +89,23 @@ function fly(b, dt) {
 // Generous for little hands: any overlap of ball and paddle counts.
 const hits = (p, b) => Math.abs(b.x - p.x) <= PW / 2 + R && Math.abs(b.y - p.y) <= PH / 2 + R;
 
+/* A hit adds the swipe's spin to whatever spin the ball already has: a still
+   paddle sends it straight back, sweeping the other way takes it off. The total
+   is capped at SPIN_MAX, keeping its direction. Both paddles go through here. */
+function addSpin(b, swipeX, swipeY) {
+  b.sx += swipeX * SPIN;
+  b.sy += swipeY * SPIN;
+  const m = Math.hypot(b.sx, b.sy);
+  if (m > SPIN_MAX) { b.sx *= SPIN_MAX / m; b.sy *= SPIN_MAX / m; }
+}
+
 /* Paddle hit: back down the tunnel a little faster, angled by where it hit,
    and spun by how the paddle was moving. */
 function bounce(b, p) {
   b.vz = -Math.sign(b.vz) * Math.min(MAX_VZ, Math.abs(b.vz) * SPEEDUP);
   b.vx = clamp(b.vx + (b.x - p.x) * ANGLE, -MAX_SIDE, MAX_SIDE);
   b.vy = clamp(b.vy + (b.y - p.y) * ANGLE, -MAX_SIDE, MAX_SIDE);
-  b.sx = p.vx * SPIN;
-  b.sy = p.vy * SPIN;
+  addSpin(b, p.vx, p.vy);
 }
 
 const spinOf = (b) => Math.hypot(b.sx, b.sy);
