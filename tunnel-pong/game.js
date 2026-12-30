@@ -22,14 +22,19 @@ const ANGLE = 3;                // off-centre hits angle the ball away
 const SPEEDUP = 1.04, MAX_VZ = 14, MAX_SIDE = 5;
 const LEVEL_KEY = 'tunnelPongLevel';   // how many opponents are unlocked
 
-/* Opponents, easiest first. cpu = their paddle's top speed, err = how far off-centre
-   they aim (so returns come back at angles), vz = serve speed down the tunnel. */
+/* Opponents, easiest first. cpu = their paddle's top speed, vz = serve speed,
+   spin = the hardest curve they put on a return, reach = how far from your paddle
+   they aim (0 = they just play to the middle), miss = how far off their spot it lands. */
 const LEVELS = [
-  { name: 'Turtle', face: '🐢', cpu: 1.6, err: .5, vz: 5.5 },
-  { name: 'Bunny', face: '🐰', cpu: 2.4, err: .4, vz: 6.5 },
-  { name: 'Fox', face: '🦊', cpu: 3.2, err: .3, vz: 7.5 },
-  { name: 'Robot', face: '🤖', cpu: 4.2, err: .2, vz: 8.5 },
+  { name: 'Turtle', face: '🐢', cpu: 1.6, vz: 5.5, spin: 0, reach: 0, miss: .6 },
+  { name: 'Bunny', face: '🐰', cpu: 2.4, vz: 6.5, spin: 1.5, reach: .8, miss: .5 },
+  { name: 'Fox', face: '🦊', cpu: 3.2, vz: 7.5, spin: 3, reach: 1.4, miss: .35 },
+  { name: 'Robot', face: '🤖', cpu: 4.2, vz: 8.5, spin: 5, reach: 1.75, miss: .2 },
 ];
+
+// Spots a critter can aim for on your end. The middle ones are Turtle's.
+const SPOTS = [-1.5, -.75, .75, 1.5].flatMap((x) => [-1, 0, 1].map((y) => ({ x, y })));
+const MIDDLE = [{ x: 0, y: 0 }, { x: -.5, y: 0 }, { x: .5, y: 0 }, { x: 0, y: -.5 }, { x: 0, y: .5 }];
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const rnd = (s) => (s.seed = (s.seed * 9301 + 49297) % 233280) / 233280;
@@ -40,7 +45,7 @@ function startGame(level, seed) {
   state = {
     level, lv: LEVELS[level], you: 0, cpu: 0, seed: seed % 233280,
     pad: { x: 0, y: 0, vx: 0, vy: 0 }, foe: { x: 0, y: 0, vx: 0, vy: 0 },
-    target: { x: 0, y: 0 }, aim: { x: 0, y: 0 },
+    target: { x: 0, y: 0 },
     ball: null, wait: 0, missed: 0, over: '',
   };
   serve(state, -1);
@@ -99,16 +104,52 @@ function addSpin(b, swipeX, swipeY) {
   if (m > SPIN_MAX) { b.sx *= SPIN_MAX / m; b.sy *= SPIN_MAX / m; }
 }
 
+// Ball speed after a hit: back the other way, a little faster.
+const turnBack = (b) => { b.vz = -Math.sign(b.vz) * Math.min(MAX_VZ, Math.abs(b.vz) * SPEEDUP); };
+
 /* Paddle hit: back down the tunnel a little faster, angled by where it hit,
    and spun by how the paddle was moving. */
 function bounce(b, p) {
-  b.vz = -Math.sign(b.vz) * Math.min(MAX_VZ, Math.abs(b.vz) * SPEEDUP);
+  turnBack(b);
   b.vx = clamp(b.vx + (b.x - p.x) * ANGLE, -MAX_SIDE, MAX_SIDE);
   b.vy = clamp(b.vy + (b.y - p.y) * ANGLE, -MAX_SIDE, MAX_SIDE);
   addSpin(b, p.vx, p.vy);
 }
 
 const spinOf = (b) => Math.hypot(b.sx, b.sy);
+
+/* Where a critter sends its return: a random open spot away from your paddle (or
+   the middle, for Turtle), knocked off by a random miss, plus a swipe that curves
+   the ball toward it. Bigger reach = only the spots far from you; one always is,
+   since the far corner is at least 1.8 from anywhere your paddle can be. */
+function pickShot(s, b) {
+  const lv = s.lv, kid = s.pad;
+  const pool = lv.reach ? SPOTS.filter((p) => Math.hypot(p.x - kid.x, p.y - kid.y) > lv.reach) : MIDDLE;
+  const spot = pool[Math.floor(rnd(s) * pool.length)];
+  const a = rnd(s) * 2 * Math.PI, off = rnd(s) * lv.miss;
+  const x = spot.x + Math.cos(a) * off, y = spot.y + Math.sin(a) * off;
+  const dx = x - b.x, dy = y - b.y, d = Math.hypot(dx, dy) || 1;
+  const swipe = lv.spin * (.5 + .5 * rnd(s)) / SPIN;
+  return { x, y, swipeX: dx / d * swipe, swipeY: dy / d * swipe };
+}
+
+/* Sideways speed that lands the ball on `to` after time T, given spin `sp` that
+   fades as it flies: x(T) = x0 + v·T + sp·(T/k − (1 − e^(−kT))/k²). Walls ignored. */
+function launch(from, to, sp, T) {
+  const k = SPIN_FADE, bend = sp * (T / k - (1 - Math.exp(-k * T)) / (k * k));
+  return clamp((to - from - bend) / T, -MAX_SIDE, MAX_SIDE);
+}
+
+// The critter's hit: pick a shot, spin it, and send the ball to land there.
+function foeHit(s, b) {
+  const shot = pickShot(s, b);
+  turnBack(b);
+  addSpin(b, shot.swipeX, shot.swipeY);
+  const T = b.z / -b.vz;
+  b.vx = launch(b.x, shot.x, b.sx, T);
+  b.vy = launch(b.y, shot.y, b.sy, T);
+  return shot;
+}
 
 function point(s, who) {
   s[who]++;
@@ -125,7 +166,7 @@ function step(s, dt) {
   movePad(s.pad, s.target.x, s.target.y, PSPEED, dt);
   // They chase the ball when it's coming at them, otherwise drift home.
   const coming = b.vz > 0 && !s.missed && s.wait <= 0;
-  movePad(s.foe, coming ? b.x + s.aim.x : 0, coming ? b.y + s.aim.y : 0, coming ? lv.cpu : lv.cpu / 2, dt);
+  movePad(s.foe, coming ? b.x : 0, coming ? b.y : 0, coming ? lv.cpu : lv.cpu / 2, dt);
 
   if (s.wait > 0) {
     s.wait -= dt;
@@ -139,13 +180,12 @@ function step(s, dt) {
     if (!hits(s.pad, b)) return point(s, 'cpu');
     bounce(b, s.pad);
     b.z = -b.z;
-    s.aim = { x: (rnd(s) - .5) * 2 * lv.err, y: (rnd(s) - .5) * 2 * lv.err };
     return 'hit';
   }
   if (b.vz > 0 && b.z >= D) {
     if (!hits(s.foe, b)) return point(s, 'you');
-    bounce(b, s.foe);
     b.z = 2 * D - b.z;
+    foeHit(s, b);
     return 'foe';
   }
   return '';

@@ -9,7 +9,7 @@ global.localStorage = { getItem: () => null, setItem() {} };
 global.document = { addEventListener: null };   // skips the UI wiring block
 
 const src = fs.readFileSync(path.join(__dirname, 'game.js'), 'utf8');
-eval(src + '\nmodule.exports = { W, H, D, R, PW, PH, POINTS, LEVELS, SPIN_MAX, addSpin, startGame, serve, step, movePad, fly, hits, bounce, spinOf, layout, drawBoard, project };');
+eval(src + '\nmodule.exports = { W, H, D, R, PW, PH, POINTS, LEVELS, SPIN_MAX, SPIN_FADE, addSpin, pickShot, foeHit, fly, startGame, serve, step, movePad, hits, bounce, spinOf, layout, drawBoard, project };');
 const g = module.exports;
 const DT = 1 / 60;
 const run = (s, secs, until) => { for (let t = 0; t < secs; t += DT) { const ev = g.step(s, DT); if (ev && (!until || ev === until)) return ev; } return ''; };
@@ -101,6 +101,53 @@ Object.assign(s.ball, { x: 1.7, y: 1.2, z: g.D - .1, vx: 0, vy: 0, vz: 6 });
 s.wait = 0;
 g.step(s, DT);
 assert(s.over === 'win', 'fifth point wins');
+
+// critters pick a spot away from your paddle and curve the ball toward it
+const shotFrom = (level, kidX, seed, miss) => {
+  const st = g.startGame(level, seed);
+  if (miss !== undefined) st.lv = { ...st.lv, miss };
+  st.pad.x = kidX;
+  return { st, shot: g.pickShot(st, { x: 0, y: 0 }) };
+};
+for (let seed = 1; seed < 40; seed++) {
+  const fox = shotFrom(2, -1.35, seed, 0).shot;
+  assert(fox.x > 0 && fox.swipeX > 0, 'Fox aims and curves to the open right side');
+  const turtle = shotFrom(0, -1.35, seed).shot;
+  assert(turtle.swipeX === 0 && turtle.swipeY === 0, 'Turtle never spins');
+  assert(Math.hypot(turtle.x, turtle.y) <= .5 + g.LEVELS[0].miss + 1e-9, 'Turtle plays to the middle');
+}
+
+// the same setup twice in one match gives a different shot
+{
+  const { st } = shotFrom(2, -1.35, 7);
+  const a = g.pickShot(st, { x: 0, y: 0 }), b2 = g.pickShot(st, { x: 0, y: 0 });
+  assert(a.x !== b2.x || a.swipeX !== b2.swipeX, 'shots vary');
+}
+
+// the ladder: each critter faster, reaches farther, curves harder, misses by less
+for (let i = 1; i < g.LEVELS.length; i++) {
+  const a = g.LEVELS[i - 1], b2 = g.LEVELS[i];
+  assert(b2.cpu > a.cpu && b2.vz > a.vz && b2.spin > a.spin && b2.reach > a.reach && b2.miss < a.miss, `${b2.name} is harder than ${a.name}`);
+}
+
+// with no miss, a Fox return curves onto its target (fade included)
+for (let seed = 1; seed < 20; seed++) {
+  const { st } = shotFrom(2, -1.35, seed, 0);
+  const b2 = { x: 0, y: 0, z: g.D, vx: 1, vy: 0, vz: 7, sx: 2, sy: -1, roll: 0 };
+  const shot = g.foeHit(st, b2);
+  assert(b2.vz < 0 && g.spinOf(b2) <= g.SPIN_MAX + 1e-9, 'return heads back, spin capped');
+  let hitWall = false;
+  while (b2.z > 0) { g.fly(b2, DT); if (Math.abs(b2.x) > 1.7 || Math.abs(b2.y) > 1.2) hitWall = true; }
+  if (!hitWall) assert(Math.hypot(b2.x - shot.x, b2.y - shot.y) < .1, `Fox lands on target (seed ${seed}): ${b2.x.toFixed(2)},${b2.y.toFixed(2)} vs ${shot.x},${shot.y}`);
+}
+
+// the computer's return keeps the incoming spin and adds its own swipe
+{
+  const { st } = shotFrom(1, -1.35, 3, 0);
+  const b2 = { x: 0, y: 0, z: g.D, vx: 0, vy: 0, vz: 7, sx: 0, sy: 1.5, roll: 0 };
+  const shot = g.foeHit(st, b2);
+  assert(Math.abs(b2.sy - (1.5 + shot.swipeY * .6)) < 1e-9, 'incoming spin carried through the computer hit');
+}
 
 // long auto-rally on every level: nothing goes NaN or escapes, and the game ends
 g.LEVELS.forEach((lv, i) => {
