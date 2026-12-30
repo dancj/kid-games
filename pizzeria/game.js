@@ -597,8 +597,14 @@ function drawDecor() {
 
 /* ============================== BOOT ============================== */
 
+// Mid-game exits lose progress. iPad Safari ignores beforeunload, so 🏠 asks itself.
+const busy = () => state.customer && state.served > 0;
+let leaving = false;
+$('btnHome').addEventListener('click', (e) => {
+  if (busy() && !confirm('Leave this game?')) e.preventDefault(); else leaving = true;
+});
 window.addEventListener('beforeunload', (e) => {
-  if (state.customer && state.served > 0) { e.preventDefault(); e.returnValue = ''; }
+  if (!leaving && busy()) { e.preventDefault(); e.returnValue = ''; }
 });
 
 $('btnOpen').onclick = () => {

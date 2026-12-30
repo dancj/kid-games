@@ -797,9 +797,14 @@ function buildSkinRow() {
     b.onclick = () => { state.skin = b.dataset.skin; buildSkinRow(); });
 }
 
-// mid-round guard: browser shows a "leave page?" confirm on back/close/navigation
+// Mid-game exits lose progress. iPad Safari ignores beforeunload, so 🏠 asks itself.
+const busy = () => $('screen-salon').classList.contains('active');
+let leaving = false;
+$('btnHome').onclick = (e) => {
+  if (busy() && !confirm('Leave this game?')) e.preventDefault(); else leaving = true;
+};
 window.addEventListener('beforeunload', (e) => {
-  if ($('screen-salon').classList.contains('active')) { e.preventDefault(); e.returnValue = ''; }
+  if (!leaving && busy()) { e.preventDefault(); e.returnValue = ''; }
 });
 
 buildSkinRow();
