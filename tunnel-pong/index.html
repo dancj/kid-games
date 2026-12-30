@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Tunnel Pong</title>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top-bar">
+  <h1>🏓 Tunnel Pong</h1>
+  <div class="hud">
+    <span id="level" class="pill"></span>
+    <span id="score" class="pill"></span>
+  </div>
+</header>
+
+<!-- title -->
+<div id="screen-title" class="screen active">
+  <div class="title-card">
+    <div class="title-icon">🏓</div>
+    <h2>Pong down a tunnel!</h2>
+    <p>Touch where you want your paddle. Hit the ball to the far end — first to <b>5</b> wins.</p>
+    <p class="tip">Move while you hit and the ball <b>spins</b> and curves! 🌀</p>
+    <div id="levels" class="levels"></div>
+  </div>
+</div>
+
+<!-- play -->
+<div id="screen-play" class="screen">
+  <div id="board" class="board-wrap"></div>
+  <p class="hint">Touch to move · move while you hit to spin 🌀</p>
+</div>
+
+<!-- game over -->
+<div id="overlay-over" class="overlay hidden">
+  <div class="over-card">
+    <div id="overFace" class="over-face">🏆</div>
+    <h2 id="overTitle"></h2>
+    <p id="overScore"></p>
+    <button id="btnAgain" class="big-btn">Play again 🏓</button>
+    <button id="btnQuit" class="small-btn">Back to start</button>
+  </div>
+</div>
+
+<script src="game.js"></script>
+</body>
+</html>
