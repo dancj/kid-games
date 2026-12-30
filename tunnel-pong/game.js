@@ -423,15 +423,21 @@ function wireControls() {
   };
   board.addEventListener('pointerdown', aimAt);
   board.addEventListener('pointermove', aimAt);
+  // Shift/Caps Lock turn 'w' into 'W'; fold case so keyup always matches keydown.
+  const keyOf = (e) => (e.key.length === 1 ? e.key.toLowerCase() : e.key);
+  const stopKeys = () => { if (state.pad) state.target = { x: state.pad.x, y: state.pad.y }; };
   window.addEventListener('keydown', (e) => {
-    if (!KEYS[e.key]) return;
+    const k = keyOf(e);
+    if (!KEYS[k]) return;
     e.preventDefault();
-    keys.add(e.key);
+    keys.add(k);
   });
   window.addEventListener('keyup', (e) => {
-    keys.delete(e.key);
-    if (!keys.size && state.pad) state.target = { x: state.pad.x, y: state.pad.y };
+    keys.delete(keyOf(e));
+    if (!keys.size) stopKeys();
   });
+  // A key released while the tab is in the background never sends keyup.
+  window.addEventListener('blur', () => { keys.clear(); stopKeys(); });
 }
 
 /* ============================== WIRING ============================== */
