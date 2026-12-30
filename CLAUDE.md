@@ -10,6 +10,7 @@ Kid-friendly browser games, built for iPad Safari, hosted on GitHub Pages.
 - Audience is young kids on iPads: tap-only (no drag), big touch targets, `touch-action: manipulation`, no-zoom viewport, bright friendly visuals, minimal reading. Fredoka font with Chalkboard SE fallback.
 - Support landscape and portrait via `max-aspect-ratio` media queries. Respect `prefers-reduced-motion`.
 - Add a `beforeunload` guard when leaving mid-game would lose progress.
+- Every game has the fixed 🏠 `#btnHome` link (`href="../"`, top-left, above overlays; top header gets `padding-left: 72px`). iPad Safari ignores `beforeunload`, so the 🏠 click `confirm()`s when the same `busy()` check is true, and sets `leaving` so desktop doesn't ask twice.
 
 ## Patterns that work here
 

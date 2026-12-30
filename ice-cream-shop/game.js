@@ -407,9 +407,14 @@ function reset() {
 
 /* ============================== BOOT ============================== */
 
-// unsaved-creation guard: browser shows a "leave page?" confirm on back/close/navigation
+// Mid-game exits lose progress. iPad Safari ignores beforeunload, so 🏠 asks itself.
+const busy = () => build.scoops.length || build.soft;
+let leaving = false;
+$('btnHome').addEventListener('click', (e) => {
+  if (busy() && !confirm('Leave this game?')) e.preventDefault(); else leaving = true;
+});
 window.addEventListener('beforeunload', (e) => {
-  if (build.scoops.length || build.soft) { e.preventDefault(); e.returnValue = ''; }
+  if (!leaving && busy()) { e.preventDefault(); e.returnValue = ''; }
 });
 
 $('btnUndo').onclick = () => {

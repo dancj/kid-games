@@ -365,7 +365,13 @@ if (typeof document !== 'undefined' && document.addEventListener) {
   $('btnAgain').addEventListener('click', () => { openScene(state.scene.id); $('overlay-done').classList.add('hidden'); });
   $('btnPickNew').addEventListener('click', () => { $('overlay-done').classList.add('hidden'); show('screen-pick'); });
 
+  // Mid-game exits lose progress. iPad Safari ignores beforeunload, so 🏠 asks itself.
+  const busy = () => state.scene && !isDone() && state.painted.some(Boolean);
+  let leaving = false;
+  $('btnHome').addEventListener('click', (e) => {
+    if (busy() && !confirm('Leave this game?')) e.preventDefault(); else leaving = true;
+  });
   window.addEventListener('beforeunload', (e) => {
-    if (state.scene && !isDone() && state.painted.some(Boolean)) { e.preventDefault(); e.returnValue = ''; }
+    if (!leaving && busy()) { e.preventDefault(); e.returnValue = ''; }
   });
 }
