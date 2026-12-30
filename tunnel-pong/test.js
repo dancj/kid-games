@@ -9,7 +9,7 @@ global.localStorage = { getItem: () => null, setItem() {} };
 global.document = { addEventListener: null };   // skips the UI wiring block
 
 const src = fs.readFileSync(path.join(__dirname, 'game.js'), 'utf8');
-eval(src + '\nmodule.exports = { W, H, D, R, PW, PH, POINTS, LEVELS, SPIN_MAX, SPIN_FADE, addSpin, pickShot, foeHit, fly, startGame, serve, step, movePad, hits, bounce, spinOf, layout, drawBoard, project };');
+eval(src + '\nmodule.exports = { W, H, D, R, PW, PH, POINTS, LEVELS, SPIN_MAX, SPIN_FADE, addSpin, pickShot, foeHit, fly, turnBall, ballPaths, startGame, serve, step, movePad, hits, bounce, spinOf, layout, drawBoard, project };');
 const g = module.exports;
 const DT = 1 / 60;
 const run = (s, secs, until) => { for (let t = 0; t < secs; t += DT) { const ev = g.step(s, DT); if (ev && (!until || ev === until)) return ev; } return ''; };
@@ -47,10 +47,10 @@ s.wait = 0;
 assert(run(s, 1, 'you') === 'you' && s.you === 1, 'corner shot beats the turtle');
 
 // spin: a still paddle hits flat, a moving paddle spins the ball and it curves
-const b = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: -6, sx: 0, sy: 0, roll: 0 };
+const b = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: -6, sx: 0, sy: 0 };
 g.bounce(b, { x: 0, y: 0, vx: 0, vy: 0 });
 assert(b.vz > 6 && g.spinOf(b) === 0, 'still paddle: faster, no spin');
-const c = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: -6, sx: 0, sy: 0, roll: 0 };
+const c = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: -6, sx: 0, sy: 0 };
 g.bounce(c, { x: 0, y: 0, vx: 8, vy: 0 });
 assert(c.sx > 0 && c.vx === 0, 'moving right puts right-spin on, no instant sideways kick');
 for (let i = 0; i < 30; i++) g.fly(c, DT);
@@ -58,31 +58,31 @@ assert(c.vx > 0 && c.x > 0, 'spin curves the ball the way you were moving');
 assert(Math.abs(c.sx) < 8 * .6, 'spin fades');
 
 // spin adds up: a still paddle keeps the incoming spin, sweeping the other way takes it off
-const still = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: -6, sx: 3, sy: 0, roll: 0 };
+const still = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: -6, sx: 3, sy: 0 };
 g.bounce(still, { x: 0, y: 0, vx: 0, vy: 0 });
 assert(still.sx === 3 && still.sy === 0, 'still paddle sends the spin straight back');
-const counter = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: -6, sx: 3, sy: 0, roll: 0 };
+const counter = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: -6, sx: 3, sy: 0 };
 g.bounce(counter, { x: 0, y: 0, vx: -9, vy: 0 });
 assert(counter.sx < 3, 'sweeping the other way takes spin off');
 
 // ...but never past the maximum, and the cap keeps the spin's direction
-const stack = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: -6, sx: 0, sy: 0, roll: 0 };
+const stack = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: -6, sx: 0, sy: 0 };
 for (let i = 0; i < 10; i++) { g.bounce(stack, { x: 0, y: 0, vx: 9, vy: 0 }); stack.vz = -6; }
 assert(Math.abs(g.spinOf(stack) - g.SPIN_MAX) < 1e-9 && stack.sx > 0, 'stacked spin stops at the max');
-const diag = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: -6, sx: 4, sy: 3, roll: 0 };
+const diag = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: -6, sx: 4, sy: 3 };
 g.addSpin(diag, 9, 6.75);
 assert(Math.abs(g.spinOf(diag) - g.SPIN_MAX) < 1e-9 && Math.abs(diag.sx / diag.sy - 4 / 3) < 1e-9, 'capped spin keeps its direction');
 
 // off-centre hit angles the ball
-const d = { x: .5, y: 0, z: 0, vx: 0, vy: 0, vz: -6, sx: 0, sy: 0, roll: 0 };
+const d = { x: .5, y: 0, z: 0, vx: 0, vy: 0, vz: -6, sx: 0, sy: 0 };
 g.bounce(d, { x: 0, y: 0, vx: 0, vy: 0 });
 assert(d.vx > 0, 'hit on the right edge goes right');
 
 // walls bounce the ball and mirror its spin, never let it out
-const w = { x: g.W / 2 - g.R - .01, y: 0, z: 5, vx: 4, vy: 0, vz: 0, sx: 3, sy: 0, roll: 0 };
+const w = { x: g.W / 2 - g.R - .01, y: 0, z: 5, vx: 4, vy: 0, vz: 0, sx: 3, sy: 0 };
 g.fly(w, DT);
 assert(w.vx < 0 && w.sx < 0 && Math.abs(w.x) <= g.W / 2 - g.R, 'side wall bounce');
-const f = { x: 0, y: -(g.H / 2 - g.R - .01), z: 5, vx: 0, vy: -4, vz: 0, sx: 0, sy: 0, roll: 0 };
+const f = { x: 0, y: -(g.H / 2 - g.R - .01), z: 5, vx: 0, vy: -4, vz: 0, sx: 0, sy: 0 };
 g.fly(f, DT);
 assert(f.vy > 0 && f.y >= -(g.H / 2 - g.R), 'floor bounce');
 
@@ -133,7 +133,7 @@ for (let i = 1; i < g.LEVELS.length; i++) {
 // with no miss, a Fox return curves onto its target (fade included)
 for (let seed = 1; seed < 20; seed++) {
   const { st } = shotFrom(2, -1.35, seed, 0);
-  const b2 = { x: 0, y: 0, z: g.D, vx: 1, vy: 0, vz: 7, sx: 2, sy: -1, roll: 0 };
+  const b2 = { x: 0, y: 0, z: g.D, vx: 1, vy: 0, vz: 7, sx: 2, sy: -1 };
   const shot = g.foeHit(st, b2);
   assert(b2.vz < 0 && g.spinOf(b2) <= g.SPIN_MAX + 1e-9, 'return heads back, spin capped');
   let hitWall = false;
@@ -144,9 +144,42 @@ for (let seed = 1; seed < 20; seed++) {
 // the computer's return keeps the incoming spin and adds its own swipe
 {
   const { st } = shotFrom(1, -1.35, 3, 0);
-  const b2 = { x: 0, y: 0, z: g.D, vx: 0, vy: 0, vz: 7, sx: 0, sy: 1.5, roll: 0 };
+  const b2 = { x: 0, y: 0, z: g.D, vx: 0, vy: 0, vz: 7, sx: 0, sy: 1.5 };
   const shot = g.foeHit(st, b2);
   assert(Math.abs(b2.sy - (1.5 + shot.swipeY * .6)) < 1e-9, 'incoming spin carried through the computer hit');
+}
+
+// the beach ball: turns only with spin, the way the ball curves, and never drifts
+const rowsDot = (m, i, j) => m[i * 3] * m[j * 3] + m[i * 3 + 1] * m[j * 3 + 1] + m[i * 3 + 2] * m[j * 3 + 2];
+// where the point that was at the front of the ball (rot m) sits after turning to m2: [x, y]
+const front = (m, m2) => [0, 1].map((i) => m2[i * 3] * m[6] + m2[i * 3 + 1] * m[7] + m2[i * 3 + 2] * m[8]);
+{
+  const m = g.startGame(0, 1).ball.rot, still = m.slice();
+  for (let i = 0; i < 60; i++) g.turnBall(m, 0, 0, DT);
+  assert(m.every((v, i) => v === still[i]), 'no spin, no turning');
+  const r = m.slice(); g.turnBall(r, 3, 0, DT);
+  assert(front(m, r)[0] > 1e-3, 'curving right: the front of the ball moves right');
+  const u = m.slice(); g.turnBall(u, 0, 3, DT);
+  assert(front(m, u)[1] > 1e-3, 'curving up: the front of the ball moves up');
+  // a wall flips the curve: the turning reverses smoothly, no jump
+  const a = m.slice(); g.turnBall(a, 3, 1, DT);
+  const b2 = a.slice(); g.turnBall(b2, -3, 1, DT);
+  const d1 = a.map((v, i) => v - m[i]), d2 = b2.map((v, i) => v - a[i]);
+  const n = (d) => Math.hypot(...d), dot = d1.reduce((t, v, i) => t + v * d2[i], 0);
+  assert(dot < 0 && n(d2) < n(d1) * 1.5, 'wall flip reverses the turn without a jump');
+  // faster spin turns further per frame
+  const slow = m.slice(), fast = m.slice();
+  g.turnBall(slow, 1, 0, DT); g.turnBall(fast, 5, 0, DT);
+  assert(front(m, fast)[0] > front(m, slow)[0], 'more spin, faster turning');
+  // stays a clean rotation after a long rally at full spin
+  const long = m.slice();
+  for (let i = 0; i < 10000; i++) g.turnBall(long, g.SPIN_MAX * .6, g.SPIN_MAX * .8, DT);
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++)
+    assert(Math.abs(rowsDot(long, i, j) - (i === j ? 1 : 0)) < 1e-9, 'orientation stays orthonormal');
+  for (const rot of [m, long]) {
+    const paths = g.ballPaths(rot, 200, 150, 20);
+    assert(paths.length === 3 && paths.every((d) => d.startsWith('M') && !/NaN|undefined/.test(d)), 'one clean path per wedge colour');
+  }
 }
 
 // long auto-rally on every level: nothing goes NaN or escapes, and the game ends

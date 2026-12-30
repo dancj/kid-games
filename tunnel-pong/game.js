@@ -18,6 +18,7 @@ const PSPEED = 9;               // your paddle's top speed (units/s)
 const SPIN = 0.6;               // paddle speed at the hit → curve (units/s² per unit/s)
 const SPIN_FADE = 0.4;          // spin dies off over time (per second)
 const SPIN_MAX = 6;             // spin adds up hit after hit, but never curves harder than this
+const TURN = 2;                 // beach ball turns this many radians/s per unit of spin (~2 turns/s at SPIN_MAX)
 const ANGLE = 3;                // off-centre hits angle the ball away
 const SPEEDUP = 1.04, MAX_VZ = 14, MAX_SIDE = 5;
 const LEVEL_KEY = 'tunnelPongLevel';   // how many opponents are unlocked
@@ -55,7 +56,7 @@ function startGame(level, seed) {
 /* Ball waits in the middle for a beat, then heads to whoever lost the last point
    (dir -1 = toward you, +1 = toward them). */
 function serve(s, dir) {
-  s.ball = { x: 0, y: 0, z: D / 2, vx: (rnd(s) - .5) * 2, vy: (rnd(s) - .5) * 1.5, vz: dir * s.lv.vz, sx: 0, sy: 0, roll: 0 };
+  s.ball = { x: 0, y: 0, z: D / 2, vx: (rnd(s) - .5) * 2, vy: (rnd(s) - .5) * 1.5, vz: dir * s.lv.vz, sx: 0, sy: 0, rot: ROT0.slice() };
   s.wait = 1;
   s.missed = 0;
 }
@@ -85,7 +86,6 @@ function fly(b, dt) {
   b.x += b.vx * dt;
   b.y += b.vy * dt;
   b.z += b.vz * dt;
-  b.roll += dt * (200 + 120 * Math.hypot(b.sx, b.sy));   // degrees; spinny balls whirl faster
   const mx = W / 2 - R, my = H / 2 - R;
   if (Math.abs(b.x) > mx) { b.x = Math.sign(b.x) * (2 * mx - Math.abs(b.x)); b.vx = -b.vx; b.sx = -b.sx; }
   if (Math.abs(b.y) > my) { b.y = Math.sign(b.y) * (2 * my - Math.abs(b.y)); b.vy = -b.vy; b.sy = -b.sy; }
@@ -159,10 +159,54 @@ function point(s, who) {
   return who;
 }
 
+/* ============================ BEACH BALL ============================ */
+// The ball's orientation is a 3×3 rotation (rows) in screen axes: x right, y up,
+// z out of the screen at you. It starts tipped so the wedges show as stripes.
+const ROT0 = [1, 0, 0, 0, Math.cos(1.1), -Math.sin(1.1), 0, Math.sin(1.1), Math.cos(1.1)];
+
+/* Turn the ball for one frame of spin. The axis lies flat on the screen at right
+   angles to the curve, so the front of the ball rolls the way the ball is curving
+   (a wall flips the curve, so the turning flips too). No spin, no turning. */
+function turnBall(m, sx, sy, dt) {
+  const w = Math.hypot(sx, sy);
+  if (!w) return;
+  const ax = -sy / w, ay = sx / w, t = TURN * w * dt, c = Math.cos(t), sn = Math.sin(t), C = 1 - c;
+  const r = [c + ax * ax * C, ax * ay * C, ay * sn, ax * ay * C, c + ay * ay * C, -ax * sn, -ay * sn, ax * sn, c];
+  // ponytail: no re-orthonormalizing; rounding drift is under 1e-9 after 10,000 frames and every serve resets the ball
+  const n = [];
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) n.push(r[i * 3] * m[j] + r[i * 3 + 1] * m[3 + j] + r[i * 3 + 2] * m[6 + j]);
+  m.splice(0, 9, ...n);
+}
+
+/* The beach ball's coloured wedges as SVG path data, one string per colour: every
+   other one of 6 wedges is coloured, the ball body shows through the rest. Each
+   wedge is cut into latitude bands; only bands facing you are drawn. */
+const WEDGES = 6, BANDS = 8, STEPS = 3;
+function ballPaths(m, cx, cy, r) {
+  const out = ['', '', ''];
+  const at = (lat, lon) => {
+    const p = [Math.sin(lat) * Math.cos(lon), Math.sin(lat) * Math.sin(lon), Math.cos(lat)];
+    return [0, 1, 2].map((i) => m[i * 3] * p[0] + m[i * 3 + 1] * p[1] + m[i * 3 + 2] * p[2]);
+  };
+  const xy = (q) => `${(cx + r * q[0]).toFixed(1)} ${(cy - r * q[1]).toFixed(1)}`;
+  for (let w = 0; w < WEDGES; w += 2) {
+    for (let j = 0; j < BANDS; j++) {
+      const lat0 = Math.PI * j / BANDS, lat1 = Math.PI * (j + 1) / BANDS, lon = (k) => (w + k / STEPS) * 2 * Math.PI / WEDGES;
+      if (at((lat0 + lat1) / 2, lon(STEPS / 2))[2] <= 0) continue;   // facing away
+      const pts = [];
+      for (let k = 0; k <= STEPS; k++) pts.push(xy(at(lat0, lon(k))));
+      for (let k = STEPS; k >= 0; k--) pts.push(xy(at(lat1, lon(k))));
+      out[w / 2] += `M${pts.join('L')}Z`;
+    }
+  }
+  return out;
+}
+
 /* One step of the game. Returns what happened: '', 'hit' (you hit it), 'foe'
    (they hit it), 'you' (you scored), 'cpu' (they scored). */
 function step(s, dt) {
   const b = s.ball, lv = s.lv;
+  turnBall(b.rot, b.sx, b.sy, dt);
   movePad(s.pad, s.target.x, s.target.y, PSPEED, dt);
   // They chase the ball when it's coming at them, otherwise drift home.
   const coming = b.vz > 0 && !s.missed && s.wait <= 0;
@@ -210,7 +254,7 @@ function layout(s) {
     foe: rectAt(s.foe.x, s.foe.y, PW, PH, D),
     pad: rectAt(s.pad.x, s.pad.y, PW, PH, 0),
     ring: rectAt(0, 0, W, H, Math.max(0, b.z)),        // a glowing frame at the ball's depth
-    ball: { x: c.x, y: c.y, r: R * c.k, roll: b.roll % 360, show: b.z > -1 && b.z < D + 4 },
+    ball: { x: c.x, y: c.y, r: R * c.k, wedges: ballPaths(b.rot, c.x, c.y, R * c.k), show: b.z > -1 && b.z < D + 4 },
     shadow: { x: f.x, y: f.y, rx: R * f.k, ry: R * f.k * .35 },
     dot: { x: a.x, y: a.y, show: b.vz < 0 && b.z > 0 },  // where the ball lines up on your paddle
     spin: Math.min(1, spinOf(b) / 4),
@@ -236,6 +280,11 @@ function drawBoard(s) {
       <radialGradient id="ballGrad" cx=".35" cy=".35" r=".7">
         <stop offset="0" stop-color="#fff8c2"/><stop offset=".45" stop-color="#ffd23f"/><stop offset="1" stop-color="#f08a24"/>
       </radialGradient>
+      <radialGradient id="shineGrad" cx=".35" cy=".3" r=".75">
+        <stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".25"/>
+      </radialGradient>
+      <radialGradient id="glowGrad"><stop offset=".55" stop-color="#ff8fe0" stop-opacity=".9"/><stop offset="1" stop-color="#ff8fe0" stop-opacity="0"/></radialGradient>
+      <clipPath id="ballClip"><circle id="ballClipC"/></clipPath>
     </defs>
     ${wall(0, 1, '#6a4bd1')}${wall(1, 2, '#4f7fe8')}${wall(2, 3, '#35b7cf')}${wall(3, 0, '#4f7fe8')}
     <rect ${rect(far)} fill="#2b1f6b"/>
@@ -246,7 +295,8 @@ function drawBoard(s) {
     <g id="ball">
       <circle id="ballGlow" class="ball-glow"/>
       <circle id="ballBody" fill="url(#ballGrad)"/>
-      <ellipse id="ballStripe" class="ball-stripe"/>
+      <g clip-path="url(#ballClip)">${[0, 1, 2].map((i) => `<path id="wedge${i}" class="wedge${i}"/>`).join('')}</g>
+      <circle id="ballShine" fill="url(#shineGrad)"/>
     </g>
     <rect id="pad" class="pad" rx="10"/>
     <circle id="dot" class="dot" r="5"/>
@@ -264,7 +314,9 @@ function paint(s) {
   set($('shadow'), { cx: L.shadow.x, cy: L.shadow.y, rx: L.shadow.rx, ry: L.shadow.ry });
   set($('ballGlow'), { cx: b.x, cy: b.y, r: b.r * 1.6, opacity: L.spin.toFixed(2) });
   set($('ballBody'), { cx: b.x, cy: b.y, r: b.r });
-  set($('ballStripe'), { cx: b.x, cy: b.y, rx: b.r * .85, ry: b.r * .28, transform: `rotate(${b.roll.toFixed(0)} ${b.x.toFixed(1)} ${b.y.toFixed(1)})` });
+  set($('ballClipC'), { cx: b.x, cy: b.y, r: b.r });
+  set($('ballShine'), { cx: b.x, cy: b.y, r: b.r });
+  b.wedges.forEach((d, i) => $('wedge' + i).setAttribute('d', d));
   set($('pad'), { x: L.pad.x, y: L.pad.y, width: L.pad.w, height: L.pad.h });
   set($('dot'), { cx: L.dot.x, cy: L.dot.y });
   $('ball').style.display = $('shadow').style.display = $('depth').style.display = b.show ? '' : 'none';

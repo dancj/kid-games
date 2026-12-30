@@ -19,8 +19,13 @@ Whatever way your paddle is **moving** when it hits the ball, that spin is
 flies (`addSpin()` adds paddle speed × `SPIN`, capped at `SPIN_MAX`; `fly()`
 bends the path by it and fades it by `SPIN_FADE`). Spin stacks hit after hit:
 a still paddle sends a spinning ball straight back still spinning, and
-sweeping the other way takes the spin off. Big spin pops "Spin! 🌀" and the ball glows pink. A wall
-bounce mirrors the spin so the curve carries the ball away from the wall.
+sweeping the other way takes the spin off. A wall bounce mirrors the spin so
+the curve carries the ball away from the wall.
+
+The ball is a **beach ball** so you can see the spin: its wedges turn only
+while it spins, faster with more spin, and the front of the ball always rolls
+the way the ball is curving (`turnBall()`; flips when a wall flips the curve).
+Big spin pops "Spin! 🌀" and the ball glows pink.
 
 Hitting off-centre also angles the ball (`ANGLE`), like regular pong.
 

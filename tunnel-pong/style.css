@@ -82,8 +82,10 @@ button { font-family: inherit; color: inherit; border: none; cursor: pointer; }
 .lane { stroke: rgba(255, 255, 255, .2); stroke-width: 1; }
 .depth { fill: none; stroke: #fff36b; stroke-width: 2.5; opacity: .9; }
 .shadow { fill: rgba(20, 10, 60, .35); }
-.ball-stripe { fill: none; stroke: #e0561f; stroke-width: 1.5; opacity: .8; }
-.ball-glow { fill: #ff8fe0; opacity: 0; }
+.wedge0 { fill: #ff3b6b; }
+.wedge1 { fill: #2f7bff; }
+.wedge2 { fill: #22c55e; }
+.ball-glow { fill: url(#glowGrad); }   /* paint() sets opacity from spin; a CSS opacity here would override it */
 .foe-pad { fill: rgba(255, 95, 168, .55); stroke: var(--foe); stroke-width: 1.5; }
 .foe-face { text-anchor: middle; }
 .pad { fill: rgba(63, 240, 224, .22); stroke: var(--pad); stroke-width: 4; }
