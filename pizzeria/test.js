@@ -27,8 +27,13 @@ global.document = {
   createElement: fakeEl,
 };
 
+// game timers never run in tests: flow functions (tapBin, tapSlice) would otherwise leave live intervals
+global.setInterval = () => 0;
+global.setTimeout = () => 0;
+global.clearInterval = () => {};
+
 const src = fs.readFileSync(path.join(__dirname, 'game.js'), 'utf8');
-eval(src + '\nmodule.exports = { state, freshPizza, unionSet, TEMPLATES, TOPPINGS, newOrder, drawPizza, ovenSvg, pieceSvg, spotsFor, HALF_UNLOCK, UPGRADES, bakeMs, decoCount, canBuy, buyUpgrade, CUTS_NEEDED, speak, stopSpeaking };');
+eval(src + '\nmodule.exports = { state, freshPizza, unionSet, TEMPLATES, TOPPINGS, newOrder, drawPizza, ovenSvg, pieceSvg, spotsFor, HALF_UNLOCK, UPGRADES, bakeMs, decoCount, canBuy, buyUpgrade, CUTS_NEEDED, speak, stopSpeaking, scorePizza, makeLine, NAMES, FACES, tapBin, tapSlice, servePizza, customerLeaves, nextCustomer, CUSTOMERS_PER_DAY };');
 const g = module.exports;
 
 const P = (whole = [], left = [], right = []) => ({ whole: new Set(whole), left: new Set(left), right: new Set(right) });
@@ -157,5 +162,76 @@ assert(g.TOPPINGS.every(t => t.unlock <= g.state.earned), 'earned untouched by s
 // speech is a safe no-op where speechSynthesis is unavailable
 g.speak();
 g.stopSpeaking();
+
+// scoring: one pure rule for price and tip, whichever mode is showing
+{
+  const c = { check: () => true };
+  const pizza = P(['sauce', 'pepperoni', 'olive']);
+  g.state.mode = 'simple';
+  const r = g.scorePizza(c, pizza, 1, 1);
+  assert.deepStrictEqual([r.correct, r.price, r.tip, r.total], [true, 10, 6, 16], 'correct: price 8+2, tip ceil(1*(3+2))+1');
+  g.state.mode = 'restaurant';
+  assert.deepStrictEqual(g.scorePizza(c, pizza, 1, 1), r, 'restaurant mode pays exactly the same');
+  g.state.mode = 'simple';
+  const cheesy = g.scorePizza(c, P(['sauce', 'xcheese', 'ham']), 0.5, 0);
+  assert.strictEqual(cheesy.price, 10, 'extra cheese counts toward price');
+  assert.strictEqual(cheesy.tip, Math.ceil(0.5 * 5), 'tip scales with patience');
+  const wrong = g.scorePizza({ check: () => false }, pizza, 1, 3);
+  assert.deepStrictEqual([wrong.correct, wrong.tip, wrong.total], [false, 0, 5], 'wrong: half price, no tip');
+}
+
+// the day's line: everyone waiting is picked up front, orders are made when they step up
+{
+  const line = g.makeLine(5);
+  assert.strictEqual(line.length, 5, 'five guests in line');
+  line.forEach(q => assert(g.NAMES.includes(q.name) && g.FACES.includes(q.face), 'guest has a real name and face'));
+  assert.strictEqual(new Set(line.map(q => q.name)).size, 5, 'no two guests share a name');
+  g.state.earned = 0;
+  g.state.served = 5;
+  for (let i = 0; i < 30; i++) {
+    const ord = g.newOrder({ name: 'Ruby', face: '👵' });
+    assert(ord.name === 'Ruby' && ord.face === '👵' && ord.text.includes('Ruby'), 'order uses the guest who stepped up');
+  }
+}
+
+// stations: taps only work where the pizza is
+{
+  g.state.served = 0;
+  g.state.dayServed = 0;
+  g.state.line = g.makeLine(g.CUSTOMERS_PER_DAY);
+  g.nextCustomer();
+  assert.strictEqual(g.state.stage, 'prep', 'new customer starts at the prep counter');
+  assert.strictEqual(g.state.line.length, g.CUSTOMERS_PER_DAY - 1, 'front guest left the line');
+  g.tapBin('olive');
+  assert(g.unionSet(g.state.pizza).has('olive'), 'prep: drawer tap adds a topping');
+  g.tapSlice();
+  assert.strictEqual(g.state.cuts, 0, 'prep: slicing taps do nothing');
+  g.servePizza();
+  assert.strictEqual(g.state.stage, 'oven', 'bake moves the pizza to the oven');
+  g.tapBin('pepperoni');
+  assert(!g.unionSet(g.state.pizza).has('pepperoni'), 'oven: drawer taps do nothing');
+  g.servePizza();
+  assert.strictEqual(g.state.stage, 'oven', 'oven: a second bake tap does nothing');
+  g.state.stage = 'slice';
+  for (let i = 0; i < g.CUTS_NEEDED; i++) g.tapSlice();
+  assert.strictEqual(g.state.cuts, g.CUTS_NEEDED, 'slice: four taps cut it');
+  assert.strictEqual(g.state.stage, 'register', 'last cut sends the pizza to the register');
+  g.tapSlice();
+  assert.strictEqual(g.state.cuts, g.CUTS_NEEDED, 'register: extra taps do nothing');
+}
+
+// a customer who storms off can't be served or restarted by late taps
+{
+  g.state.line = g.makeLine(3);
+  g.nextCustomer();
+  const before = g.state.dayServed;
+  g.customerLeaves();
+  assert.strictEqual(g.state.stage, null, 'storm-off clears the station');
+  g.tapBin('olive');
+  assert(!g.unionSet(g.state.pizza).has('olive'), 'after storm-off: drawer taps do nothing');
+  g.servePizza();
+  assert.strictEqual(g.state.stage, null, 'after storm-off: bake does nothing');
+  assert.strictEqual(g.state.dayServed, before + 1, 'storm-off counts once toward the day');
+}
 
 console.log('all checks passed');

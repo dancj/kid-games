@@ -62,7 +62,9 @@ const state = {
   patienceTotal: 50,  // seconds
   tickId: null,
   bakeId: null,
-  slicing: false,
+  mode: 'simple',     // 'simple' (pop-up oven) or 'restaurant' (the whole shop in view)
+  stage: null,        // where the pizza is: 'prep' → 'oven' → 'slice' → 'register'; null between customers
+  line: [],           // today's guests still waiting: {name, face}
   cuts: 0,
   target: 'whole',
   pizza: null,        // {whole:Set, left:Set, right:Set}
@@ -235,14 +237,18 @@ const TEMPLATES = [
   },
 ];
 
-function newOrder() {
+// the riddle is made when a guest steps up, so toppings unlocked mid-day still show up
+function newOrder(guest) {
   const easy = ['plain', 'exact', 'duo', 'dislike'];
   let pool = TEMPLATES.filter(t => !t.need || t.need());
   if (state.served < 3) pool = pool.filter(t => easy.includes(t.id));
-  const name = pickOne(NAMES);
+  const name = guest ? guest.name : pickOne(NAMES);
   const t = pickOne(pool);
-  return { name, face: pickOne(FACES), ...t.make(name) };
+  return { name, face: guest ? guest.face : pickOne(FACES), ...t.make(name) };
 }
+
+// the day's customers, picked when the shop opens so the line can be seen waiting
+function makeLine(n) { return pickSome(NAMES, n).map(name => ({ name, face: pickOne(FACES) })); }
 
 /* ============================== PIZZA SVG ============================== */
 
@@ -372,7 +378,7 @@ function buildBins() {
 
 function tapBin(id) {
   const t = byId(id);
-  if (t.unlock > state.earned) return;
+  if (state.stage !== 'prep' || t.unlock > state.earned) return;
   startClock();
   const p = state.pizza;
   const cur = regionOf(id);
@@ -412,7 +418,8 @@ function stopSpeaking() { if (canSpeak) window.speechSynthesis.cancel(); }
 function faceFor(frac) { return frac > 0.75 ? '😊' : frac > 0.5 ? '🙂' : frac > 0.3 ? '😐' : frac > 0.15 ? '😟' : '😡'; }
 
 function nextCustomer() {
-  state.customer = newOrder();
+  state.customer = newOrder(state.line.shift());
+  state.stage = 'prep';
   state.pizza = freshPizza();
   state.patience = 1;
   state.patienceTotal = Math.max(25, 50 - state.served * 2);
@@ -446,6 +453,7 @@ function updatePatience() {
 }
 
 function customerLeaves() {
+  state.stage = null; // late taps can't restart the clock or serve someone who already left
   stopSpeaking();
   state.served++;
   state.dayServed++;
@@ -456,10 +464,11 @@ function customerLeaves() {
 /* ============================== SERVE & SCORE ============================== */
 
 function servePizza() {
+  if (state.stage !== 'prep') return;
+  state.stage = 'oven';
   clearInterval(state.tickId);
   state.tickId = null;
   stopSpeaking();
-  state.slicing = false;
   state.cuts = 0;
   $('ovenLabel').textContent = 'Into the oven! 🔥';
   $('ovenStage').innerHTML = ovenSvg();
@@ -477,18 +486,18 @@ function servePizza() {
 }
 
 function startSlicing() {
-  state.slicing = true;
+  state.stage = 'slice';
   $('ovenLabel').textContent = 'Ding! 🔔 Tap the pizza to slice it! 🔪';
   $('ovenTrack').classList.add('hidden');
   $('ovenStage').innerHTML = `<div class="slice-wrap">${drawPizza({ baked: true, cuts: 0 })}</div>`;
 }
 
 function tapSlice() {
-  if (!state.slicing) return;
+  if (state.stage !== 'slice') return;
   state.cuts++;
   $('ovenStage').innerHTML = `<div class="slice-wrap">${drawPizza({ baked: true, cuts: state.cuts })}</div>`;
   if (state.cuts >= CUTS_NEEDED) {
-    state.slicing = false;
+    state.stage = 'register';
     $('ovenLabel').textContent = '8 perfect slices! 🍕';
     setTimeout(() => { $('overlay-oven').classList.add('hidden'); scoreAndShow(); }, 800);
   } else {
@@ -496,17 +505,22 @@ function tapSlice() {
   }
 }
 
+// price & tip for one pizza — the same rule in every mode
+function scorePizza(customer, pizza, patience, decos) {
+  const count = topsOf(pizza).length + (unionSet(pizza).has('xcheese') ? 1 : 0);
+  const price = 8 + count;
+  const correct = customer.check(pizza);
+  const tip = correct ? Math.ceil(patience * (3 + count)) + decos : 0;
+  return { correct, price, tip, total: correct ? price + tip : Math.floor(price / 2) };
+}
+
 function scoreAndShow() {
   const c = state.customer;
-  const count = topsOf(state.pizza).length + (unionSet(state.pizza).has('xcheese') ? 1 : 0);
-  const price = 8 + count;
-  const correct = c.check(state.pizza);
+  const { correct, price, tip, total } = scorePizza(c, state.pizza, state.patience, decoCount());
   state.served++;
   state.dayServed++;
 
   if (correct) {
-    const tip = Math.ceil(state.patience * (3 + count)) + decoCount();
-    const total = price + tip;
     state.money += total;
     state.earned += total;
     state.dayEarned += total;
@@ -515,7 +529,6 @@ function scoreAndShow() {
       state.patience > 0.6 ? 'Fast and delicious — amazing service!' : 'Tasty! A little faster next time for a bigger tip.',
       `+$${price} pizza  +$${tip} tip  =  $${total}`);
   } else {
-    const total = Math.floor(price / 2);
     state.money += total;
     state.earned += total;
     state.dayEarned += total;
@@ -610,10 +623,11 @@ window.addEventListener('beforeunload', (e) => {
 $('btnOpen').onclick = () => {
   $('screen-title').classList.remove('active');
   $('screen-shop').classList.add('active');
+  state.line = makeLine(CUSTOMERS_PER_DAY);
   nextCustomer();
 };
 $('btnServePizza').onclick = servePizza;
-$('btnClearPizza').onclick = () => { state.pizza = freshPizza(); refreshPizza(); };
+$('btnClearPizza').onclick = () => { if (state.stage !== 'prep') return; state.pizza = freshPizza(); refreshPizza(); };
 function dayOver() { return state.dayServed >= CUSTOMERS_PER_DAY; }
 
 function showDaySummary() {
@@ -649,10 +663,11 @@ $('btnNextDay').onclick = () => {
   state.dayServed = 0;
   state.dayEarned = 0;
   state.dayHappy = 0;
+  state.line = makeLine(CUSTOMERS_PER_DAY);
   $('overlay-day').classList.add('hidden');
   nextCustomer();
 };
-$('targetChips').querySelectorAll('.chip').forEach(c => { c.onclick = () => { startClock(); setTarget(c.dataset.target); }; });
+$('targetChips').querySelectorAll('.chip').forEach(c => { c.onclick = () => { if (state.stage !== 'prep') return; startClock(); setTarget(c.dataset.target); }; });
 $('btnSpeak').onclick = speak; // re-listen any time; never starts the clock
 if (!canSpeak) $('btnSpeak').classList.add('hidden');
 
