@@ -694,7 +694,8 @@ function showScoreboard(playerStars) {
 
 function nextStep() {
   state.round++;
-  if (state.round >= THEMES.length) { showFinal(); return; }
+  if (state.round >= THEMES.length) { clearContest(); showFinal(); return; }
+  saveContest();
   const fresh = Object.values(CATALOG).flat().filter(it => (it.unlock || 0) === state.round);
   if (fresh.length) showUnlocks(fresh);
   else startRound();
@@ -782,6 +783,31 @@ function startRound() {
   }, 2600);
 }
 
+// A contest in progress is saved after each round, so a kid can finish it another day.
+const SAVE_KEY = 'fashionSave';
+function saveContest() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ round: state.round, totals: state.totals })); } catch { /* private mode */ } }
+function clearContest() { try { localStorage.removeItem(SAVE_KEY); } catch { /* private mode */ } }
+function loadContest() {
+  try {
+    const s = JSON.parse(localStorage.getItem(SAVE_KEY));
+    return s && s.round > 0 && s.round < THEMES.length && s.totals ? s : null;
+  } catch { return null; }
+}
+
+function refreshTitle() {
+  const saved = loadContest();
+  $('btnPlay').textContent = saved ? `Keep Playing! Round ${saved.round + 1} 💖` : 'Play! 💖';
+  $('btnNew').classList.toggle('hidden', !saved);
+}
+
+function play() {
+  const saved = loadContest();
+  if (!saved) { newGame(); return; }
+  state.round = saved.round;
+  state.totals = saved.totals;
+  startRound();
+}
+
 function newGame() {
   state.round = 0;
   state.totals = { player: 0, Zoe: 0, Kai: 0, Mimi: 0 };
@@ -809,11 +835,17 @@ window.addEventListener('beforeunload', (e) => {
 
 buildSkinRow();
 setupWalk();
-$('btnPlay').onclick = newGame;
+refreshTitle();
+$('btnPlay').onclick = play;
+$('btnNew').onclick = () => {
+  if (!confirm('Start a new contest? Your stars so far will be gone.')) return;
+  clearContest();
+  newGame();
+};
 $('btnDone').onclick = goToStage;
 $('btnReady').onclick = startJudging;
 $('btnNext').onclick = nextStep;
 $('btnPhoto').onclick = savePhoto;
 $('btnPhotoFinal').onclick = savePhoto;
 $('btnUnlockOk').onclick = () => { $('overlay-unlock').classList.add('hidden'); startRound(); };
-$('btnAgain').onclick = () => { show('screen-title'); };
+$('btnAgain').onclick = () => { refreshTitle(); show('screen-title'); };

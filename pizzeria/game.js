@@ -70,6 +70,15 @@ const state = {
   pizza: null,        // {whole:Set, left:Set, right:Set}
 };
 
+// Saved between visits: money, unlocks, upgrades and the day. A day in progress restarts.
+const SAVE_KEY = 'pizzeriaSave';
+function saveShop() {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ money: state.money, earned: state.earned, owned: [...state.owned], served: state.served, day: state.day })); } catch { /* private mode */ }
+}
+function loadShop() {
+  try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s) Object.assign(state, s, { owned: new Set(s.owned) }); } catch { /* none saved */ }
+}
+
 function freshPizza() { return { whole: new Set(['sauce']), left: new Set(), right: new Set() }; }
 
 function unlocked() { return TOPPINGS.filter(t => t.unlock <= state.earned); }
@@ -591,6 +600,7 @@ function scoreAndShow() {
   state.money += total;
   state.earned += total;
   state.dayEarned += total;
+  saveShop();
   if (correct) {
     state.dayHappy++;
     showResult(faceFor(Math.max(state.patience, 0.4)), `${c.name} loves it!`,
@@ -644,6 +654,7 @@ function buyUpgrade(id) {
   if (!canBuy(u)) return;
   state.money -= u.cost;
   state.owned.add(id);
+  saveShop();
   updateHud();
   buildStore();
   drawDecor();
@@ -736,6 +747,7 @@ $('btnNextDay').onclick = () => {
   state.dayEarned = 0;
   state.dayHappy = 0;
   state.line = makeLine(CUSTOMERS_PER_DAY);
+  saveShop();
   $('overlay-day').classList.add('hidden');
   nextCustomer();
 };
@@ -743,4 +755,20 @@ $('targetChips').querySelectorAll('.chip').forEach(c => { c.onclick = () => { if
 $('btnSpeak').onclick = speak; // re-listen any time; never starts the clock
 if (!canSpeak) $('btnSpeak').classList.add('hidden');
 
+function showSaved() {
+  const saved = state.earned > 0 || state.day > 1;
+  $('saveInfo').textContent = `Day ${state.day} · 💰 $${state.money}`;
+  $('saveInfo').classList.toggle('hidden', !saved);
+  $('btnReset').classList.toggle('hidden', !saved);
+}
+$('btnReset').onclick = () => {
+  if (!confirm('Start a brand-new pizzeria? Your money and upgrades will be gone.')) return;
+  try { localStorage.removeItem(SAVE_KEY); } catch { /* private mode */ }
+  location.reload();
+};
+
+loadShop();
+lastUnlockEarned = state.earned; // don't re-announce saved unlocks
+showSaved();
+drawDecor();
 updateHud();

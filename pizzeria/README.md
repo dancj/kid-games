@@ -14,6 +14,7 @@ Run your own pizza shop! Customers order in riddles — build the right pizza be
 6. Earning money unlocks new toppings ($15, $30, $50, $75, $100 milestones)
 7. At $50 earned, **half & half orders** appear — different toppings on each side!
 8. Between days, visit the **store**: buy faster ovens, or decorations that spruce up your shop and add +$1 to every tip (spending never re-locks toppings — unlocks track lifetime earnings)
+9. Your money, unlocks, upgrades and day are saved on the device (`localStorage`), so the shop is waiting next time. **Start over** on the title screen wipes it.
 
 **Restaurant mode** (the 🏪 button on the title screen) plays the same game inside the whole shop: customers wait in line, the pizza slides up into the oven on the back wall and back down to be sliced on the counter, then goes across the register to the customer. Decorations you buy appear around the room.
 

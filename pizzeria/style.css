@@ -245,6 +245,8 @@ button { font-family: inherit; color: inherit; border: none; cursor: pointer; }
 /* ============ restaurant mode: behind the counter, oven on the back wall ============ */
 .title-btns { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }
 .rest-btn:active { box-shadow: 0 1px 0 #3f7233; }
+.save-info { margin: 14px 0 0; font-size: 1.2rem; font-weight: 600; }
+.reset-btn { margin-top: 10px; padding: 10px 18px; border: 0; border-radius: 14px; background: none; color: #8a6a55; font: inherit; font-size: 1rem; text-decoration: underline; cursor: pointer; }
 
 .scene-wall, .line, .register { display: none; }
 .restaurant .decor-shelf { display: none; }
