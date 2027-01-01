@@ -33,7 +33,7 @@ global.setTimeout = () => 0;
 global.clearInterval = () => {};
 
 const src = fs.readFileSync(path.join(__dirname, 'game.js'), 'utf8');
-eval(src + '\nmodule.exports = { state, freshPizza, unionSet, TEMPLATES, TOPPINGS, newOrder, drawPizza, ovenSvg, pieceSvg, spotsFor, HALF_UNLOCK, UPGRADES, bakeMs, decoCount, canBuy, buyUpgrade, CUTS_NEEDED, speak, stopSpeaking, scorePizza, makeLine, NAMES, FACES, tapBin, tapSlice, servePizza, customerLeaves, nextCustomer, CUSTOMERS_PER_DAY };');
+eval(src + '\nmodule.exports = { state, freshPizza, unionSet, TEMPLATES, TOPPINGS, newOrder, drawPizza, ovenSvg, pieceSvg, spotsFor, HALF_UNLOCK, UPGRADES, bakeMs, decoCount, canBuy, buyUpgrade, CUTS_NEEDED, speak, stopSpeaking, scorePizza, makeLine, NAMES, FACES, tapBin, tapSlice, servePizza, customerLeaves, nextCustomer, CUSTOMERS_PER_DAY, decorSpotsHtml, lineHtml };');
 const g = module.exports;
 
 const P = (whole = [], left = [], right = []) => ({ whole: new Set(whole), left: new Set(left), right: new Set(right) });
@@ -232,6 +232,39 @@ g.stopSpeaking();
   g.servePizza();
   assert.strictEqual(g.state.stage, null, 'after storm-off: bake does nothing');
   assert.strictEqual(g.state.dayServed, before + 1, 'storm-off counts once toward the day');
+}
+
+// restaurant scene pieces render clean
+{
+  assert.strictEqual(g.decorSpotsHtml(new Set()), '', 'no decorations, nothing in the room');
+  const all = g.decorSpotsHtml(new Set(g.UPGRADES.map(u => u.id)));
+  g.UPGRADES.filter(u => u.deco).forEach(u => assert(all.includes(u.emoji) && all.includes(`deco-${u.id}`), `decoration ${u.id} has its spot`));
+  assert(!all.includes('🔥') && !all.includes('🚀'), 'ovens are not decorations');
+  assert(!/undefined|NaN/.test(all), 'decor html clean');
+  const line = g.makeLine(4);
+  const lh = g.lineHtml(line);
+  line.forEach(q => assert(lh.includes(q.face), 'waiting guest shown'));
+  assert.strictEqual(g.lineHtml([]), '', 'empty line shows no one');
+  g.state.pizza = P(['sauce', 'pepperoni']);
+  const empty = g.ovenSvg({ empty: true });
+  assert(empty.includes('<svg') && !/undefined|NaN/.test(empty), 'empty wall oven renders');
+  assert(!empty.includes('r="122"'), 'wall oven holds no pizza of its own');
+  assert(g.ovenSvg().includes('r="122"'), 'simple-mode oven still shows the pizza inside');
+}
+
+// restaurant mode slices on the counter: four taps reach the register, bake time unchanged
+{
+  g.state.mode = 'restaurant';
+  g.state.owned = new Set();
+  const ms = g.bakeMs();
+  g.state.line = g.makeLine(2);
+  g.nextCustomer();
+  g.state.stage = 'slice';
+  g.state.cuts = 0;
+  for (let i = 0; i < g.CUTS_NEEDED; i++) g.tapSlice();
+  assert.strictEqual(g.state.stage, 'register', 'restaurant: last cut goes to the register');
+  assert.strictEqual(g.bakeMs(), ms, 'mode never changes bake time');
+  g.state.mode = 'simple';
 }
 
 console.log('all checks passed');
