@@ -17,6 +17,8 @@ Open `index.html` — no build step, works offline.
   you brush past stay quiet. A deliberate tap on a wrong square blushes pink;
   nothing gets ruined.
 - Fill every square to finish, then save the picture as a PNG.
+- Leave any time: each unfinished picture keeps its colors (in `localStorage`)
+  and picks up where you left off.
 
 Landscape puts the palette in a column beside the picture; portrait moves it to
 a strip underneath.

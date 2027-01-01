@@ -17,6 +17,8 @@ const fakeEl = () => new Proxy({}, {
 });
 
 global.window = { addEventListener() {} };
+const store = {};
+global.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
 global.document = {
   getElementById: fakeEl,
   querySelector: fakeEl,
@@ -26,7 +28,7 @@ global.document = {
 };
 
 const src = fs.readFileSync(path.join(__dirname, 'game.js'), 'utf8');
-eval(src + '\nmodule.exports = { PALETTE, SCENES, W, H, state, buildCells, startScene, paint, isDone, leftToGo, drawScene, ink };');
+eval(src + '\nmodule.exports = { PALETTE, SCENES, W, H, state, buildCells, startScene, paint, isDone, leftToGo, drawScene, ink, savePaint };');
 const g = module.exports;
 
 const nums = new Set(g.PALETTE.map((p) => p.n));
@@ -75,5 +77,20 @@ assert(g.leftToGo() === g.state.cells.length, 'new scene starts blank');
 
 // swatch text contrast flips on light colours
 assert(g.ink('#ffffff') === '#3a3a48' && g.ink('#23407a') === '#fff', 'label ink contrasts with the swatch');
+
+// save: an unfinished picture comes back with its squares painted; a finished one starts fresh
+{
+  const id = g.SCENES[0].id;
+  g.startScene(id);
+  const i = g.state.cells.findIndex((n) => n === g.state.sel);
+  g.paint(i);
+  g.savePaint();
+  g.startScene(id);
+  assert(g.state.painted[i] && g.leftToGo() === g.state.cells.length - 1, 'painted squares are restored');
+  g.state.painted = g.state.painted.map(() => true);
+  g.savePaint();
+  g.startScene(id);
+  assert(g.leftToGo() === g.state.cells.length, 'finishing clears the save');
+}
 
 console.log('all checks passed');

@@ -171,6 +171,19 @@ function startScene(id) {
   state.cells = buildCells(state.scene);
   state.painted = state.cells.map(() => false);
   state.sel = 1;
+  try {
+    const saved = localStorage.getItem(paintKey(id));
+    if (saved && saved.length === state.cells.length) state.painted = [...saved].map((c) => c === '1');
+  } catch { /* nothing saved */ }
+}
+
+// Each unfinished picture keeps its painted squares between visits; a finished one starts fresh.
+const paintKey = (id) => 'colorByNumber:' + id;
+function savePaint() {
+  try {
+    if (isDone()) localStorage.removeItem(paintKey(state.scene.id));
+    else localStorage.setItem(paintKey(state.scene.id), state.painted.map(Number).join(''));
+  } catch { /* private mode */ }
 }
 
 /* Returns 'painted' | 'wrong' | 'done'. */
@@ -267,6 +280,7 @@ function tapCell(g, quiet) {
   const label = g.querySelector('text');
   if (label) label.remove();
   updateProgress();
+  savePaint();
   if (res === 'done') setTimeout(finish, 400);
 }
 
@@ -357,7 +371,6 @@ if (typeof document !== 'undefined' && document.addEventListener) {
   wireCanvas();
 
   $('btnBack').addEventListener('click', () => {
-    if (!isDone() && state.painted.some(Boolean) && !confirm('Leave this picture? Your colors will be lost.')) return;
     show('screen-pick');
   });
 
@@ -365,13 +378,5 @@ if (typeof document !== 'undefined' && document.addEventListener) {
   $('btnAgain').addEventListener('click', () => { openScene(state.scene.id); $('overlay-done').classList.add('hidden'); });
   $('btnPickNew').addEventListener('click', () => { $('overlay-done').classList.add('hidden'); show('screen-pick'); });
 
-  // Mid-game exits lose progress. iPad Safari ignores beforeunload, so 🏠 asks itself.
-  const busy = () => state.scene && !isDone() && state.painted.some(Boolean);
-  let leaving = false;
-  $('btnHome').addEventListener('click', (e) => {
-    if (busy() && !confirm('Leave this game?')) e.preventDefault(); else leaving = true;
-  });
-  window.addEventListener('beforeunload', (e) => {
-    if (!leaving && busy()) { e.preventDefault(); e.returnValue = ''; }
-  });
+  // No leave guard: painted squares are saved as you go.
 }

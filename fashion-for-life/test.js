@@ -17,6 +17,8 @@ const fakeEl = () => new Proxy({}, {
 });
 
 global.window = { addEventListener() {} };
+const store = {};
+global.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
 global.document = {
   getElementById: fakeEl,
   querySelector: () => Object.assign(fakeEl(), { addEventListener() {} }),
@@ -26,7 +28,7 @@ global.document = {
 
 const src = fs.readFileSync(path.join(__dirname, 'game.js'), 'utf8');
 // expose internals for the test
-eval(src + '\nmodule.exports = { state, freshLook, judgePlayer, THEMES, NAILS, LIPS, SHADOW, DRESSES, SHOES, ACCS, HAIR_COLORS, drawDoll, rivalScore };');
+eval(src + '\nmodule.exports = { state, freshLook, judgePlayer, THEMES, NAILS, LIPS, SHADOW, DRESSES, SHOES, ACCS, HAIR_COLORS, drawDoll, rivalScore, saveContest, loadContest, clearContest };');
 const g = module.exports;
 
 // bare look = low score
@@ -77,6 +79,18 @@ for (const d of g.DRESSES) for (const s of g.SHOES) {
 for (const pose of ['rest', 'hips', 'wave', 'star']) {
   const svg = g.drawDoll(look, '#8d5524', pose);
   assert(svg.includes('<svg') && !svg.includes('undefined'), `bad svg for pose ${pose}`);
+}
+
+// save: a contest in progress comes back at the same round with its stars; round 0 or past the end is ignored
+{
+  g.state.round = 2; g.state.totals = { player: 7, Zoe: 5, Kai: 6, Mimi: 4 };
+  g.saveContest();
+  assert.deepStrictEqual(g.loadContest(), { round: 2, totals: { player: 7, Zoe: 5, Kai: 6, Mimi: 4 } }, 'contest round-trips');
+  g.clearContest();
+  assert.strictEqual(g.loadContest(), null, 'cleared contest is gone');
+  g.state.round = g.THEMES.length; g.saveContest();
+  assert.strictEqual(g.loadContest(), null, 'a finished contest is not offered');
+  g.clearContest(); g.state.round = 0;
 }
 
 console.log(`all checks passed (bare=${bare}, themed=${themed}, off=${off})`);

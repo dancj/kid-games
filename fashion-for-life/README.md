@@ -12,6 +12,7 @@ A kid-friendly fashion styling game for the browser, made for iPads. Style your 
 4. Tap the floor to walk around; press **Done** when ready (or beat the clock)
 5. Walk the stage, strike a pose, and get your stars from the judges
 6. Beat Zoe, Kai, and Mimi across 6 rounds to become Fashion Champion 🏆
+7. Stop any time between rounds: the contest is saved, and **Keep Playing** picks it up later (or tap **New contest**)
 
 Rounds get shorter as you go (90s down to 25s), but you earn new supplies after each one — glitter polish, gowns, tiaras, and more.
 

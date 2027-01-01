@@ -32,9 +32,11 @@ global.document = {
 global.setInterval = () => 0;
 global.setTimeout = () => 0;
 global.clearInterval = () => {};
+const store = {};
+global.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
 
 const src = fs.readFileSync(path.join(__dirname, 'game.js'), 'utf8');
-eval(src + '\nmodule.exports = { state, freshPizza, unionSet, TEMPLATES, TOPPINGS, newOrder, drawPizza, ovenSvg, pieceSvg, spotsFor, HALF_UNLOCK, UPGRADES, bakeMs, decoCount, canBuy, buyUpgrade, CUTS_NEEDED, speak, stopSpeaking, scorePizza, makeLine, NAMES, FACES, tapBin, tapSlice, servePizza, customerLeaves, nextCustomer, CUSTOMERS_PER_DAY, decorSpotsHtml, lineHtml };');
+eval(src + '\nmodule.exports = { state, freshPizza, unionSet, TEMPLATES, TOPPINGS, newOrder, drawPizza, ovenSvg, pieceSvg, spotsFor, HALF_UNLOCK, UPGRADES, bakeMs, decoCount, canBuy, buyUpgrade, CUTS_NEEDED, speak, stopSpeaking, scorePizza, makeLine, NAMES, FACES, tapBin, tapSlice, servePizza, customerLeaves, nextCustomer, CUSTOMERS_PER_DAY, decorSpotsHtml, lineHtml, saveShop, loadShop };');
 const g = module.exports;
 
 const P = (whole = [], left = [], right = []) => ({ whole: new Set(whole), left: new Set(left), right: new Set(right) });
@@ -266,6 +268,20 @@ g.stopSpeaking();
   assert.strictEqual(g.state.stage, 'register', 'restaurant: last cut goes to the register');
   assert.strictEqual(g.bakeMs(), ms, 'mode never changes bake time');
   g.state.mode = 'simple';
+}
+
+// save: money, lifetime earnings, upgrades and day survive a reload
+{
+  const s = g.state;
+  Object.assign(s, { money: 42, earned: 99, served: 7, day: 3, owned: new Set(['plant']) });
+  g.saveShop();
+  Object.assign(s, { money: 0, earned: 0, served: 0, day: 1, owned: new Set() });
+  g.loadShop();
+  assert.deepStrictEqual([s.money, s.earned, s.served, s.day, [...s.owned]], [42, 99, 7, 3, ['plant']], 'save round-trips');
+  assert.ok(s.owned instanceof Set, 'owned comes back as a Set');
+  store.pizzeriaSave = '{broken';
+  g.loadShop();
+  assert.strictEqual(s.money, 42, 'a broken save is ignored');
 }
 
 console.log('all checks passed');

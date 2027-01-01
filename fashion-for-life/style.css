@@ -48,6 +48,7 @@ button { font-family: inherit; color: inherit; border: none; cursor: pointer; }
     linear-gradient(160deg, #ffd9ec, #d9c8ff);
 }
 .title-card { text-align: center; padding: 24px; }
+.new-btn { display: block; margin: 14px auto 0; padding: 10px 18px; border: 0; background: none; color: var(--pink-deep); font: inherit; font-size: 1.1rem; text-decoration: underline; cursor: pointer; }
 .game-title {
   font-size: clamp(3rem, 9vw, 5.5rem);
   font-weight: 700;
