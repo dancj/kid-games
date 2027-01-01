@@ -47,7 +47,7 @@ Hitting off-centre also angles the ball (`ANGLE`), like regular pong.
 | 1 | 🐢 Turtle | 1.6 | 5.5 | none | no, plays to the middle | 0.6 |
 | 2 | 🐰 Bunny | 2.4 | 6.5 | a little (1.5) | 0.8 | 0.5 |
 | 3 | 🦊 Fox | 3.2 | 7.5 | real (3) | 1.4 | 0.35 |
-| 4 | 🤖 Robot | 4.2 | 8.5 | big (5) | 1.75 | 0.2 |
+| 4 | 🤖 Robot | 3.8 | 8.5 | big (4) | 1.6 | 0.28 |
 
 Beat one to unlock the next (kept in `localStorage`). They chase the ball
 only while it's coming at them, so a curving ball or a corner shot gets past.

@@ -30,7 +30,7 @@ const LEVELS = [
   { name: 'Turtle', face: '🐢', cpu: 1.6, vz: 5.5, spin: 0, reach: 0, miss: .6 },
   { name: 'Bunny', face: '🐰', cpu: 2.4, vz: 6.5, spin: 1.5, reach: .8, miss: .5 },
   { name: 'Fox', face: '🦊', cpu: 3.2, vz: 7.5, spin: 3, reach: 1.4, miss: .35 },
-  { name: 'Robot', face: '🤖', cpu: 4.2, vz: 8.5, spin: 5, reach: 1.75, miss: .2 },
+  { name: 'Robot', face: '🤖', cpu: 3.8, vz: 8.5, spin: 4, reach: 1.6, miss: .28 },
 ];
 
 // Spots a critter can aim for on your end. The middle ones are Turtle's.
