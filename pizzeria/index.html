@@ -25,14 +25,26 @@
     <div class="title-pizza">🍕</div>
     <h2>Welcome to your Pizzeria!</h2>
     <p>Customers order in riddles. Build the right pizza, bake it, slice it up — great service means great tips! Spend your money on ovens and decorations at the store.</p>
-    <button id="btnOpen" class="big-btn">Open the Shop! 🔔</button>
+    <div class="title-btns">
+      <button id="btnOpen" class="big-btn">Open the Shop! 🔔</button>
+      <button id="btnRestaurant" class="big-btn rest-btn">Restaurant 🏪</button>
+    </div>
   </div>
 </div>
 
 <!-- shop -->
 <div id="screen-shop" class="screen">
+  <!-- restaurant mode: back wall with the oven -->
+  <div class="scene-wall">
+    <div id="sceneDecor" class="scene-decor"></div>
+    <div id="wallOven" class="wall-oven"></div>
+    <div id="wallLabel" class="wall-label"></div>
+    <div id="wallTrack" class="oven-track wall-track hidden"><div id="wallBar" class="oven-bar"></div></div>
+  </div>
+
   <div class="customer-row">
-    <div class="customer">
+    <div class="register" aria-hidden="true">💵</div>
+    <div id="custBox" class="customer">
       <div id="custFace" class="cust-face">🧑</div>
       <div id="custName" class="cust-name"></div>
     </div>
@@ -44,6 +56,7 @@
       <div class="patience-label">Patience</div>
       <div class="patience-track"><div id="patienceBar" class="patience-bar"></div></div>
     </div>
+    <div id="line" class="line" aria-label="Customers waiting"></div>
   </div>
 
   <div id="decorShelf" class="decor-shelf hidden"></div>

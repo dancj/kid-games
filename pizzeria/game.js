@@ -62,7 +62,9 @@ const state = {
   patienceTotal: 50,  // seconds
   tickId: null,
   bakeId: null,
-  slicing: false,
+  mode: 'simple',     // or 'restaurant'
+  stage: null,        // 'prep' → 'oven' → 'slice' → 'register'; null between customers
+  line: [],           // {name, face}
   cuts: 0,
   target: 'whole',
   pizza: null,        // {whole:Set, left:Set, right:Set}
@@ -73,7 +75,8 @@ function freshPizza() { return { whole: new Set(['sauce']), left: new Set(), rig
 function unlocked() { return TOPPINGS.filter(t => t.unlock <= state.earned); }
 function pickable() { return unlocked().filter(t => !t.tags.includes('base')); } // riddle candidates
 function halvesUnlocked() { return state.earned >= HALF_UNLOCK; }
-function decoCount() { return UPGRADES.filter(u => u.deco && state.owned.has(u.id)).length; }
+const ownedDecos = (owned = state.owned) => UPGRADES.filter(u => u.deco && owned.has(u.id));
+function decoCount() { return ownedDecos().length; }
 function bakeMs() { return state.owned.has('oven3') ? 1200 : state.owned.has('oven2') ? 2200 : 4000; }
 function byId(id) { return TOPPINGS.find(t => t.id === id); }
 function isBase(id) { return byId(id).tags.includes('base'); }
@@ -235,14 +238,17 @@ const TEMPLATES = [
   },
 ];
 
-function newOrder() {
+// the riddle is made when a guest steps up, so toppings unlocked mid-day still show up
+function newOrder(guest) {
   const easy = ['plain', 'exact', 'duo', 'dislike'];
   let pool = TEMPLATES.filter(t => !t.need || t.need());
   if (state.served < 3) pool = pool.filter(t => easy.includes(t.id));
-  const name = pickOne(NAMES);
+  const name = guest ? guest.name : pickOne(NAMES);
   const t = pickOne(pool);
-  return { name, face: pickOne(FACES), ...t.make(name) };
+  return { name, face: guest ? guest.face : pickOne(FACES), ...t.make(name) };
 }
+
+function makeLine(n) { return pickSome(NAMES, n).map(name => ({ name, face: pickOne(FACES) })); }
 
 /* ============================== PIZZA SVG ============================== */
 
@@ -325,7 +331,7 @@ function drawPizza(opts) {
   return `<svg viewBox="0 0 260 260" xmlns="http://www.w3.org/2000/svg">${drawPizzaInner(opts)}</svg>`;
 }
 
-function ovenSvg() {
+function ovenSvg(opts = {}) {
   const flames = [70, 120, 170, 220, 270].map((x, i) =>
     `<path class="flame f${i}" d="M${x} 252 Q${x - 9} 236 ${x} 220 Q${x + 9} 236 ${x} 252 Z" fill="#ff9f3a"/>
      <path class="flame f${(i + 2) % 5}" d="M${x} 250 Q${x - 4} 240 ${x} 232 Q${x + 4} 240 ${x} 250 Z" fill="#ffd447"/>`).join('');
@@ -334,8 +340,8 @@ function ovenSvg() {
     <rect x="10" y="14" width="320" height="52" rx="20" fill="#8a5a3b"/>
     <circle cx="262" cy="40" r="9" fill="#3a2417"/><circle cx="292" cy="40" r="9" fill="#3a2417"/>
     <circle cx="262" cy="40" r="3" fill="#e8b45a"/><circle cx="292" cy="40" r="3" fill="#e8b45a"/>
-    <rect x="30" y="78" width="280" height="184" rx="14" fill="#2b1a10"/>
-    <g transform="translate(98 90) scale(0.55)">${drawPizzaInner()}</g>
+    <rect class="oven-door" x="30" y="78" width="280" height="184" rx="14" fill="#2b1a10"/>
+    ${opts.empty ? '' : `<g transform="translate(98 90) scale(0.55)">${drawPizzaInner()}</g>`}
     ${flames}
     <rect x="30" y="78" width="280" height="184" rx="14" fill="none" stroke="#5c3a21" stroke-width="8"/>
     <rect x="120" y="284" width="100" height="10" rx="5" fill="#5c3a21"/>
@@ -345,6 +351,36 @@ function ovenSvg() {
 /* ============================== SHOP UI ============================== */
 
 const $ = (id) => document.getElementById(id);
+
+/* ============================== RESTAURANT SCENE ============================== */
+
+function decorSpotsHtml(owned) {
+  return ownedDecos(owned)
+    .map(u => `<span class="deco deco-${u.id}" title="${u.name}">${u.emoji}</span>`).join('');
+}
+function lineHtml(line) { return line.map(q => `<span class="guest" title="${q.name}">${q.face}</span>`).join(''); }
+
+const inScene = () => state.mode === 'restaurant';
+const reducedMotion = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+// scene moves wait for their CSS slide; with reduced motion the next step happens at once
+function later(fn, ms) { if (inScene() && !reducedMotion()) setTimeout(fn, ms); else fn(); }
+
+function setStage(s) {
+  state.stage = s;
+  $('screen-shop').classList.toggle('at-prep', s === 'prep');
+}
+function showLabel(text) { $(inScene() ? 'wallLabel' : 'ovenLabel').textContent = text; }
+
+// slide the counter pizza onto a target box (measured live — the grid differs per iPad size)
+function slideTo(rect, fit) {
+  const box = $('pizza');
+  const a = box.querySelector('svg').getBoundingClientRect();
+  box.style.setProperty('--dx', `${rect.left + rect.width / 2 - (a.left + a.width / 2)}px`);
+  box.style.setProperty('--dy', `${rect.top + rect.height / 2 - (a.top + a.height / 2)}px`);
+  box.style.setProperty('--s', Math.min(rect.width / a.width, rect.height / a.height) * fit);
+  box.classList.add('moving');
+}
+const ovenMouth = () => $('wallOven').querySelector('.oven-door').getBoundingClientRect();
 
 function binSvg(t) {
   const [x, y, s] = [23, 23, 41];
@@ -372,7 +408,7 @@ function buildBins() {
 
 function tapBin(id) {
   const t = byId(id);
-  if (t.unlock > state.earned) return;
+  if (state.stage !== 'prep' || t.unlock > state.earned) return;
   startClock();
   const p = state.pizza;
   const cur = regionOf(id);
@@ -412,7 +448,15 @@ function stopSpeaking() { if (canSpeak) window.speechSynthesis.cancel(); }
 function faceFor(frac) { return frac > 0.75 ? '😊' : frac > 0.5 ? '🙂' : frac > 0.3 ? '😐' : frac > 0.15 ? '😟' : '😡'; }
 
 function nextCustomer() {
-  state.customer = newOrder();
+  state.customer = newOrder(state.line.shift());
+  setStage('prep');
+  $('pizza').classList.remove('moving', 'gone');
+  const cust = $('custBox');
+  cust.classList.remove('storming', 'served', 'stepping');
+  void cust.offsetWidth; // restart the step-up animation
+  cust.classList.add('stepping');
+  $('line').innerHTML = lineHtml(state.line);
+  $('wallLabel').textContent = '';
   state.pizza = freshPizza();
   state.patience = 1;
   state.patienceTotal = Math.max(25, 50 - state.served * 2);
@@ -446,79 +490,113 @@ function updatePatience() {
 }
 
 function customerLeaves() {
+  setStage(null); // late taps can't restart the clock or serve someone who already left
   stopSpeaking();
   state.served++;
   state.dayServed++;
   updateHud();
-  showResult('😡', `${state.customer.name} stormed off!`, 'Too slow — try to serve before the patience bar runs out.', 'No sale. $0');
+  $('custBox').classList.add('storming');
+  later(() => showResult('😡', `${state.customer.name} stormed off!`, 'Too slow — try to serve before the patience bar runs out.', 'No sale. $0'), 700);
 }
 
 /* ============================== SERVE & SCORE ============================== */
 
 function servePizza() {
+  if (state.stage !== 'prep') return;
+  setStage('oven');
   clearInterval(state.tickId);
   state.tickId = null;
   stopSpeaking();
-  state.slicing = false;
   state.cuts = 0;
-  $('ovenLabel').textContent = 'Into the oven! 🔥';
-  $('ovenStage').innerHTML = ovenSvg();
-  $('ovenTrack').classList.remove('hidden');
-  $('ovenBar').style.width = '0%';
-  $('overlay-oven').classList.remove('hidden');
+  showLabel('Into the oven! 🔥');
+  const bar = $(inScene() ? 'wallBar' : 'ovenBar');
+  if (inScene()) {
+    slideTo(ovenMouth(), 0.9);
+    $('wallOven').classList.add('hot');
+    $('wallTrack').classList.remove('hidden');
+  } else {
+    $('ovenStage').innerHTML = ovenSvg();
+    $('ovenTrack').classList.remove('hidden');
+    $('overlay-oven').classList.remove('hidden');
+  }
+  bar.style.width = '0%';
   const ms = bakeMs();
   let elapsed = 0;
   clearInterval(state.bakeId);
   state.bakeId = setInterval(() => {
     elapsed += 100;
-    $('ovenBar').style.width = Math.min(100, (elapsed / ms) * 100) + '%';
+    bar.style.width = Math.min(100, (elapsed / ms) * 100) + '%';
     if (elapsed >= ms) { clearInterval(state.bakeId); startSlicing(); }
   }, 100);
 }
 
+function showBaked() {
+  const opts = { baked: true, cuts: state.cuts };
+  // scene: redraw inside the same <svg> so its slide back to the counter isn't cut short by a tap
+  if (inScene()) $('pizza').querySelector('svg').innerHTML = drawPizzaInner(opts);
+  else $('ovenStage').innerHTML = `<div class="slice-wrap">${drawPizza(opts)}</div>`;
+}
+
 function startSlicing() {
-  state.slicing = true;
-  $('ovenLabel').textContent = 'Ding! 🔔 Tap the pizza to slice it! 🔪';
-  $('ovenTrack').classList.add('hidden');
-  $('ovenStage').innerHTML = `<div class="slice-wrap">${drawPizza({ baked: true, cuts: 0 })}</div>`;
+  setStage('slice');
+  showLabel('Ding! 🔔 Tap the pizza to slice it! 🔪');
+  showBaked(); // in the scene it appears in the oven, then slides back down to the counter
+  if (inScene()) {
+    $('wallOven').classList.remove('hot');
+    $('wallTrack').classList.add('hidden');
+    $('pizza').classList.remove('moving');
+  } else {
+    $('ovenTrack').classList.add('hidden');
+  }
+}
+
+// last slice cut: the pizza goes across the register to the customer, who leaves with it
+function handOver() {
+  slideTo($('custFace').getBoundingClientRect(), 1);
+  later(() => {
+    $('custBox').classList.add('served');
+    $('pizza').classList.add('gone');
+    later(scoreAndShow, 600);
+  }, 700);
 }
 
 function tapSlice() {
-  if (!state.slicing) return;
+  if (state.stage !== 'slice') return;
   state.cuts++;
-  $('ovenStage').innerHTML = `<div class="slice-wrap">${drawPizza({ baked: true, cuts: state.cuts })}</div>`;
+  showBaked();
   if (state.cuts >= CUTS_NEEDED) {
-    state.slicing = false;
-    $('ovenLabel').textContent = '8 perfect slices! 🍕';
-    setTimeout(() => { $('overlay-oven').classList.add('hidden'); scoreAndShow(); }, 800);
+    setStage('register');
+    showLabel('8 perfect slices! 🍕');
+    if (inScene()) later(handOver, 600);
+    else setTimeout(() => { $('overlay-oven').classList.add('hidden'); scoreAndShow(); }, 800);
   } else {
-    $('ovenLabel').textContent = ['', 'Keep slicing! 🔪', 'Halfway there! 🔪', 'One more cut! 🔪'][state.cuts];
+    showLabel(['', 'Keep slicing! 🔪', 'Halfway there! 🔪', 'One more cut! 🔪'][state.cuts]);
   }
+}
+
+function scorePizza(customer, pizza, patience, decos) {
+  const count = topsOf(pizza).length + (unionSet(pizza).has('xcheese') ? 1 : 0);
+  const price = 8 + count;
+  const correct = customer.check(pizza);
+  const tip = correct ? Math.ceil(patience * (3 + count)) + decos : 0;
+  return { correct, price, tip, total: correct ? price + tip : Math.floor(price / 2) };
 }
 
 function scoreAndShow() {
   const c = state.customer;
-  const count = topsOf(state.pizza).length + (unionSet(state.pizza).has('xcheese') ? 1 : 0);
-  const price = 8 + count;
-  const correct = c.check(state.pizza);
+  const { correct, price, tip, total } = scorePizza(c, state.pizza, state.patience, decoCount());
   state.served++;
   state.dayServed++;
 
+  state.money += total;
+  state.earned += total;
+  state.dayEarned += total;
   if (correct) {
-    const tip = Math.ceil(state.patience * (3 + count)) + decoCount();
-    const total = price + tip;
-    state.money += total;
-    state.earned += total;
-    state.dayEarned += total;
     state.dayHappy++;
     showResult(faceFor(Math.max(state.patience, 0.4)), `${c.name} loves it!`,
       state.patience > 0.6 ? 'Fast and delicious — amazing service!' : 'Tasty! A little faster next time for a bigger tip.',
       `+$${price} pizza  +$${tip} tip  =  $${total}`);
   } else {
-    const total = Math.floor(price / 2);
-    state.money += total;
-    state.earned += total;
-    state.dayEarned += total;
     showResult('😕', `${c.name} frowns… that's not the order!`,
       `The order was: ${c.explain}`,
       `Half price only: +$${total}, no tip`);
@@ -590,9 +668,10 @@ function buildStore() {
 }
 
 function drawDecor() {
-  const decos = UPGRADES.filter(u => u.deco && state.owned.has(u.id));
+  const decos = ownedDecos();
   $('decorShelf').innerHTML = decos.map(u => `<span title="${u.name}">${u.emoji}</span>`).join('');
   $('decorShelf').classList.toggle('hidden', !decos.length);
+  $('sceneDecor').innerHTML = decorSpotsHtml(state.owned);
 }
 
 /* ============================== BOOT ============================== */
@@ -607,13 +686,20 @@ window.addEventListener('beforeunload', (e) => {
   if (!leaving && busy()) { e.preventDefault(); e.returnValue = ''; }
 });
 
-$('btnOpen').onclick = () => {
+function openShop(mode) {
+  state.mode = mode;
+  $('screen-shop').classList.toggle('restaurant', inScene());
+  if (inScene()) $('wallOven').innerHTML = ovenSvg({ empty: true }); // the real #pizza slides in
   $('screen-title').classList.remove('active');
   $('screen-shop').classList.add('active');
+  state.line = makeLine(CUSTOMERS_PER_DAY);
   nextCustomer();
-};
+}
+$('btnOpen').onclick = () => openShop('simple');
+$('btnRestaurant').onclick = () => openShop('restaurant');
+$('pizza').onclick = () => { if (inScene()) tapSlice(); };
 $('btnServePizza').onclick = servePizza;
-$('btnClearPizza').onclick = () => { state.pizza = freshPizza(); refreshPizza(); };
+$('btnClearPizza').onclick = () => { if (state.stage !== 'prep') return; state.pizza = freshPizza(); refreshPizza(); };
 function dayOver() { return state.dayServed >= CUSTOMERS_PER_DAY; }
 
 function showDaySummary() {
@@ -649,10 +735,11 @@ $('btnNextDay').onclick = () => {
   state.dayServed = 0;
   state.dayEarned = 0;
   state.dayHappy = 0;
+  state.line = makeLine(CUSTOMERS_PER_DAY);
   $('overlay-day').classList.add('hidden');
   nextCustomer();
 };
-$('targetChips').querySelectorAll('.chip').forEach(c => { c.onclick = () => { startClock(); setTarget(c.dataset.target); }; });
+$('targetChips').querySelectorAll('.chip').forEach(c => { c.onclick = () => { if (state.stage !== 'prep') return; startClock(); setTarget(c.dataset.target); }; });
 $('btnSpeak').onclick = speak; // re-listen any time; never starts the clock
 if (!canSpeak) $('btnSpeak').classList.add('hidden');
 
