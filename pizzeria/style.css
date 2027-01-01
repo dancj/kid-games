@@ -196,7 +196,8 @@ button { font-family: inherit; color: inherit; border: none; cursor: pointer; }
 .unlock-list .bin { pointer-events: none; }
 
 /* store */
-.store-btn { display: block; margin: 0 auto 12px; background: linear-gradient(180deg, #8fc97a, #5e9e4d); box-shadow: 0 5px 0 #3f7233, 0 9px 18px rgba(94, 158, 77, .35); }
+.store-btn { display: block; margin: 0 auto 12px; }
+.store-btn, .rest-btn { background: linear-gradient(180deg, #8fc97a, #5e9e4d); box-shadow: 0 5px 0 #3f7233, 0 9px 18px rgba(94, 158, 77, .35); }
 .store-list {
   display: flex; flex-wrap: wrap; gap: 10px; justify-content: center;
   margin: 4px 0 18px; max-width: 520px;
@@ -243,7 +244,6 @@ button { font-family: inherit; color: inherit; border: none; cursor: pointer; }
 
 /* ============ restaurant mode: behind the counter, oven on the back wall ============ */
 .title-btns { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }
-.rest-btn { background: linear-gradient(180deg, #8fc97a, #5e9e4d); box-shadow: 0 5px 0 #3f7233, 0 9px 18px rgba(94, 158, 77, .35); }
 .rest-btn:active { box-shadow: 0 1px 0 #3f7233; }
 
 .scene-wall, .line, .register { display: none; }
@@ -269,8 +269,7 @@ button { font-family: inherit; color: inherit; border: none; cursor: pointer; }
 .wall-label:empty { display: none; }
 .wall-track {
   position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); z-index: 6;
-  width: min(60%, 260px); height: 14px; border-radius: 999px; overflow: hidden;
-  background: rgba(92, 58, 33, .3);
+  width: min(60%, 260px); margin: 0; background: rgba(92, 58, 33, .3);
 }
 
 /* decorations each have a spot in the room */

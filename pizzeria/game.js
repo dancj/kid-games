@@ -62,9 +62,9 @@ const state = {
   patienceTotal: 50,  // seconds
   tickId: null,
   bakeId: null,
-  mode: 'simple',     // 'simple' (pop-up oven) or 'restaurant' (the whole shop in view)
-  stage: null,        // where the pizza is: 'prep' → 'oven' → 'slice' → 'register'; null between customers
-  line: [],           // today's guests still waiting: {name, face}
+  mode: 'simple',     // or 'restaurant'
+  stage: null,        // 'prep' → 'oven' → 'slice' → 'register'; null between customers
+  line: [],           // {name, face}
   cuts: 0,
   target: 'whole',
   pizza: null,        // {whole:Set, left:Set, right:Set}
@@ -75,7 +75,8 @@ function freshPizza() { return { whole: new Set(['sauce']), left: new Set(), rig
 function unlocked() { return TOPPINGS.filter(t => t.unlock <= state.earned); }
 function pickable() { return unlocked().filter(t => !t.tags.includes('base')); } // riddle candidates
 function halvesUnlocked() { return state.earned >= HALF_UNLOCK; }
-function decoCount() { return UPGRADES.filter(u => u.deco && state.owned.has(u.id)).length; }
+const ownedDecos = (owned = state.owned) => UPGRADES.filter(u => u.deco && owned.has(u.id));
+function decoCount() { return ownedDecos().length; }
 function bakeMs() { return state.owned.has('oven3') ? 1200 : state.owned.has('oven2') ? 2200 : 4000; }
 function byId(id) { return TOPPINGS.find(t => t.id === id); }
 function isBase(id) { return byId(id).tags.includes('base'); }
@@ -247,7 +248,6 @@ function newOrder(guest) {
   return { name, face: guest ? guest.face : pickOne(FACES), ...t.make(name) };
 }
 
-// the day's customers, picked when the shop opens so the line can be seen waiting
 function makeLine(n) { return pickSome(NAMES, n).map(name => ({ name, face: pickOne(FACES) })); }
 
 /* ============================== PIZZA SVG ============================== */
@@ -340,7 +340,7 @@ function ovenSvg(opts = {}) {
     <rect x="10" y="14" width="320" height="52" rx="20" fill="#8a5a3b"/>
     <circle cx="262" cy="40" r="9" fill="#3a2417"/><circle cx="292" cy="40" r="9" fill="#3a2417"/>
     <circle cx="262" cy="40" r="3" fill="#e8b45a"/><circle cx="292" cy="40" r="3" fill="#e8b45a"/>
-    <rect x="30" y="78" width="280" height="184" rx="14" fill="#2b1a10"/>
+    <rect class="oven-door" x="30" y="78" width="280" height="184" rx="14" fill="#2b1a10"/>
     ${opts.empty ? '' : `<g transform="translate(98 90) scale(0.55)">${drawPizzaInner()}</g>`}
     ${flames}
     <rect x="30" y="78" width="280" height="184" rx="14" fill="none" stroke="#5c3a21" stroke-width="8"/>
@@ -354,9 +354,8 @@ const $ = (id) => document.getElementById(id);
 
 /* ============================== RESTAURANT SCENE ============================== */
 
-// decorations sit at their own spots in the room (placed by .deco-<id> in CSS)
 function decorSpotsHtml(owned) {
-  return UPGRADES.filter(u => u.deco && owned.has(u.id))
+  return ownedDecos(owned)
     .map(u => `<span class="deco deco-${u.id}" title="${u.name}">${u.emoji}</span>`).join('');
 }
 function lineHtml(line) { return line.map(q => `<span class="guest" title="${q.name}">${q.face}</span>`).join(''); }
@@ -368,7 +367,7 @@ function later(fn, ms) { if (inScene() && !reducedMotion()) setTimeout(fn, ms); 
 
 function setStage(s) {
   state.stage = s;
-  $('screen-shop').classList.toggle('at-prep', s === 'prep'); // drawers & buttons rest outside prep
+  $('screen-shop').classList.toggle('at-prep', s === 'prep');
 }
 function showLabel(text) { $(inScene() ? 'wallLabel' : 'ovenLabel').textContent = text; }
 
@@ -381,11 +380,7 @@ function slideTo(rect, fit) {
   box.style.setProperty('--s', Math.min(rect.width / a.width, rect.height / a.height) * fit);
   box.classList.add('moving');
 }
-// the oven door's opening inside the wall oven drawing (ovenSvg's 340×316 viewBox)
-function ovenMouth() {
-  const r = $('wallOven').getBoundingClientRect();
-  return { left: r.left + r.width * 30 / 340, top: r.top + r.height * 78 / 316, width: r.width * 280 / 340, height: r.height * 184 / 316 };
-}
+const ovenMouth = () => $('wallOven').querySelector('.oven-door').getBoundingClientRect();
 
 function binSvg(t) {
   const [x, y, s] = [23, 23, 41];
@@ -535,19 +530,23 @@ function servePizza() {
   }, 100);
 }
 
+function showBaked() {
+  const svg = drawPizza({ baked: true, cuts: state.cuts });
+  if (inScene()) $('pizza').innerHTML = svg;
+  else $('ovenStage').innerHTML = `<div class="slice-wrap">${svg}</div>`;
+}
+
 function startSlicing() {
   setStage('slice');
   showLabel('Ding! 🔔 Tap the pizza to slice it! 🔪');
+  showBaked(); // in the scene it appears in the oven, then slides back down to the counter
   if (inScene()) {
     $('wallOven').classList.remove('hot');
     $('wallTrack').classList.add('hidden');
-    const box = $('pizza');
-    box.innerHTML = drawPizza({ baked: true, cuts: 0 }); // appears in the oven…
-    void box.offsetWidth;
-    box.classList.remove('moving');                      // …then slides back down to the counter
+    void $('pizza').offsetWidth;
+    $('pizza').classList.remove('moving');
   } else {
     $('ovenTrack').classList.add('hidden');
-    $('ovenStage').innerHTML = `<div class="slice-wrap">${drawPizza({ baked: true, cuts: 0 })}</div>`;
   }
 }
 
@@ -564,9 +563,7 @@ function handOver() {
 function tapSlice() {
   if (state.stage !== 'slice') return;
   state.cuts++;
-  const sliced = drawPizza({ baked: true, cuts: state.cuts });
-  if (inScene()) $('pizza').innerHTML = sliced;
-  else $('ovenStage').innerHTML = `<div class="slice-wrap">${sliced}</div>`;
+  showBaked();
   if (state.cuts >= CUTS_NEEDED) {
     setStage('register');
     showLabel('8 perfect slices! 🍕');
@@ -577,7 +574,6 @@ function tapSlice() {
   }
 }
 
-// price & tip for one pizza — the same rule in every mode
 function scorePizza(customer, pizza, patience, decos) {
   const count = topsOf(pizza).length + (unionSet(pizza).has('xcheese') ? 1 : 0);
   const price = 8 + count;
@@ -592,18 +588,15 @@ function scoreAndShow() {
   state.served++;
   state.dayServed++;
 
+  state.money += total;
+  state.earned += total;
+  state.dayEarned += total;
   if (correct) {
-    state.money += total;
-    state.earned += total;
-    state.dayEarned += total;
     state.dayHappy++;
     showResult(faceFor(Math.max(state.patience, 0.4)), `${c.name} loves it!`,
       state.patience > 0.6 ? 'Fast and delicious — amazing service!' : 'Tasty! A little faster next time for a bigger tip.',
       `+$${price} pizza  +$${tip} tip  =  $${total}`);
   } else {
-    state.money += total;
-    state.earned += total;
-    state.dayEarned += total;
     showResult('😕', `${c.name} frowns… that's not the order!`,
       `The order was: ${c.explain}`,
       `Half price only: +$${total}, no tip`);
@@ -675,7 +668,7 @@ function buildStore() {
 }
 
 function drawDecor() {
-  const decos = UPGRADES.filter(u => u.deco && state.owned.has(u.id));
+  const decos = ownedDecos();
   $('decorShelf').innerHTML = decos.map(u => `<span title="${u.name}">${u.emoji}</span>`).join('');
   $('decorShelf').classList.toggle('hidden', !decos.length);
   $('sceneDecor').innerHTML = decorSpotsHtml(state.owned);
@@ -696,7 +689,7 @@ window.addEventListener('beforeunload', (e) => {
 function openShop(mode) {
   state.mode = mode;
   $('screen-shop').classList.toggle('restaurant', inScene());
-  if (inScene()) $('wallOven').innerHTML = ovenSvg({ empty: true }); // the only pizza in it is the real one
+  if (inScene()) $('wallOven').innerHTML = ovenSvg({ empty: true }); // the real #pizza slides in
   $('screen-title').classList.remove('active');
   $('screen-shop').classList.add('active');
   state.line = makeLine(CUSTOMERS_PER_DAY);
