@@ -531,9 +531,10 @@ function servePizza() {
 }
 
 function showBaked() {
-  const svg = drawPizza({ baked: true, cuts: state.cuts });
-  if (inScene()) $('pizza').innerHTML = svg;
-  else $('ovenStage').innerHTML = `<div class="slice-wrap">${svg}</div>`;
+  const opts = { baked: true, cuts: state.cuts };
+  // scene: redraw inside the same <svg> so its slide back to the counter isn't cut short by a tap
+  if (inScene()) $('pizza').querySelector('svg').innerHTML = drawPizzaInner(opts);
+  else $('ovenStage').innerHTML = `<div class="slice-wrap">${drawPizza(opts)}</div>`;
 }
 
 function startSlicing() {
@@ -543,7 +544,6 @@ function startSlicing() {
   if (inScene()) {
     $('wallOven').classList.remove('hot');
     $('wallTrack').classList.add('hidden');
-    void $('pizza').offsetWidth;
     $('pizza').classList.remove('moving');
   } else {
     $('ovenTrack').classList.add('hidden');

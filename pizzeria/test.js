@@ -8,6 +8,7 @@ const fakeEl = () => new Proxy({}, {
   get(t, k) {
     if (k === 'classList') return { add() {}, remove() {}, toggle() {} };
     if (k === 'querySelectorAll') return () => [];
+    if (k === 'querySelector') return fakeEl;
     if (k === 'style') return {};
     if (k === 'dataset') return {};
     if (k === 'appendChild') return () => {};
@@ -254,9 +255,9 @@ g.stopSpeaking();
 
 // restaurant mode slices on the counter: four taps reach the register, bake time unchanged
 {
-  g.state.mode = 'restaurant';
   g.state.owned = new Set();
-  const ms = g.bakeMs();
+  const ms = g.bakeMs(); // simple mode
+  g.state.mode = 'restaurant';
   g.state.line = g.makeLine(2);
   g.nextCustomer();
   g.state.stage = 'slice';
