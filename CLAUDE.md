@@ -7,7 +7,7 @@ Kid-friendly browser games, built for iPad Safari, hosted on GitHub Pages.
 - **Plain HTML/CSS/JS only.** No frameworks, no build step, no dependencies. Each game must run by opening its `index.html` (works offline; Google Fonts degrade gracefully).
 - One folder per game: `index.html` + `style.css` + `game.js` + `test.js` + `README.md`.
 - Root `index.html` is the arcade landing page — add a card for every new game. Also add a row to root `README.md` (with a Pages play link).
-- Audience is young kids on iPads: tap-only (no drag), big touch targets, `touch-action: manipulation`, no-zoom viewport, bright friendly visuals, minimal reading. Fredoka font with Chalkboard SE fallback.
+- Audience is young kids on iPads: tap-only (no drag; exception: action games steer with an on-screen joystick, see Snake Clash / Squishy Tennis `joystick()`), big touch targets, `touch-action: manipulation`, no-zoom viewport, bright friendly visuals, minimal reading. Fredoka font with Chalkboard SE fallback.
 - Support landscape and portrait via `max-aspect-ratio` media queries. Respect `prefers-reduced-motion`.
 - Add a `beforeunload` guard when leaving mid-game would lose progress.
 - Every game has the fixed 🏠 `#btnHome` link (`href="../"`, top-left, above overlays; top header gets `padding-left: 72px`). iPad Safari ignores `beforeunload`, so the 🏠 click `confirm()`s when the same `busy()` check is true, and sets `leaving` so desktop doesn't ask twice.
