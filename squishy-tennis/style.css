@@ -1,0 +1,183 @@
+/* Squishy Tennis — sunny grass court, pastel squishies */
+:root {
+  --ink: #3b2a5a;
+  --pink: #f0609f;
+  --lilac: #7a5bd1;
+  font-size: 17px;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+
+body {
+  font-family: 'Fredoka', 'Chalkboard SE', 'Comic Sans MS', sans-serif;
+  color: var(--ink);
+  height: 100dvh;
+  display: flex; flex-direction: column;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 12% 15%, rgba(255, 214, 94, .45), transparent 40%),
+    radial-gradient(circle at 88% 85%, rgba(127, 232, 198, .35), transparent 45%),
+    linear-gradient(180deg, #ffe3f1, #dcf1ff);
+}
+
+button { font-family: inherit; color: inherit; border: none; cursor: pointer; }
+.hidden { display: none !important; }
+
+.top-bar { display: flex; align-items: center; justify-content: space-between; padding: 10px 20px; }
+.top-bar h1 { font-size: 1.6rem; color: var(--pink); }
+.pill { background: #fff; padding: 6px 14px; border-radius: 999px; font-weight: 700; font-size: 1.2rem; box-shadow: 0 3px 8px rgba(59, 42, 90, .2); white-space: pre; }
+.pill:empty { display: none; }
+
+.screen { flex: 1; display: none; min-height: 0; }
+.screen.active { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 12px 12px; }
+
+/* stations 1 + 2 */
+.title-card {
+  background: #fff; border-radius: 28px; padding: 24px 30px; text-align: center;
+  max-width: 760px; box-shadow: 0 16px 40px rgba(59, 42, 90, .2);
+}
+.title-card h2 { font-size: 1.7rem; margin-bottom: 14px; }
+.title-card p { color: #7a6690; margin: -6px 0 16px; }
+
+.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.cards.foes { grid-template-columns: repeat(5, 1fr); gap: 10px; }
+.card {
+  position: relative; display: flex; flex-direction: column; align-items: center;
+  background: #fff1f8; border-radius: 20px; padding: 8px 8px 10px; font-size: 1.15rem; font-weight: 700;
+  box-shadow: 0 4px 0 rgba(59, 42, 90, .2);
+}
+.card:active { transform: translateY(3px); box-shadow: none; }
+.card .portrait { width: 104px; height: 104px; }
+.foes .card .portrait { width: 84px; height: 84px; }
+.portrait { pointer-events: none; }
+.stars { font-size: .7rem; letter-spacing: -1px; }
+.card.locked { filter: grayscale(1); opacity: .55; cursor: default; }
+.card.locked::after {
+  content: '🔒'; position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center; font-size: 2rem;
+}
+.you { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 1.2rem; margin-bottom: 4px; }
+.you .portrait { width: 64px; height: 64px; }
+
+.big-btn {
+  background: linear-gradient(180deg, #ff8cc4, var(--pink));
+  color: #fff; font-size: 1.35rem; font-weight: 700;
+  padding: 14px 34px; border-radius: 999px;
+  box-shadow: 0 5px 0 #c2407e, 0 9px 18px rgba(240, 96, 159, .35);
+}
+.big-btn:active { transform: translateY(4px); box-shadow: 0 1px 0 #c2407e; }
+.small-btn {
+  background: #fff; font-weight: 600; padding: 9px 18px; border-radius: 999px;
+  margin-top: 14px; box-shadow: 0 3px 0 rgba(59, 42, 90, .25);
+}
+.small-btn:active { transform: translateY(3px); box-shadow: none; }
+
+/* station 3: a 2:1 court with the buttons under it */
+#screen-play.active { justify-content: center; gap: 10px; }
+.board-wrap { display: flex; justify-content: center; width: 100%; min-height: 0; }
+.board, .controls { width: min(96vw, calc((100dvh - 200px) * 2)); }
+.board {
+  display: block; aspect-ratio: 2 / 1;
+  border-radius: 18px;
+  box-shadow: 0 12px 30px rgba(59, 42, 90, .3);
+  touch-action: none;   /* tap the court to run there; no scrolling or zooming */
+}
+.controls { display: flex; justify-content: space-between; align-items: center; }
+.ctl-group { display: flex; gap: 16px; }
+.ctl {
+  width: 92px; height: 92px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: #fff; box-shadow: 0 6px 0 #cdb8ee;
+  touch-action: none;   /* hold one button while tapping another */
+}
+.ctl svg { width: 48px; height: 48px; fill: var(--lilac); pointer-events: none; }
+.ctl.down { transform: translateY(5px); box-shadow: 0 1px 0 #cdb8ee; }
+.ctl.jump { width: 160px; border-radius: 46px; background: linear-gradient(180deg, #ff9ccc, var(--pink)); box-shadow: 0 6px 0 #c2407e; }
+.ctl.jump svg { fill: #fff; }
+.ctl.jump.down { box-shadow: 0 1px 0 #c2407e; }
+
+/* the court (SVG) */
+.cloud { fill: #fff; opacity: .9; }
+.court { fill: #7fd36d; }
+.stripe { fill: #71c75f; }
+.court-line { fill: #fff; }
+.wall { fill: #d9c8ff; }
+.net { fill: #fff; stroke: #6a55a8; stroke-width: 2; }
+.mesh { stroke: #6a55a8; stroke-width: 1.5; opacity: .45; }
+.ring { fill: none; stroke: #fff36b; stroke-width: 3.5; stroke-dasharray: 7 6; animation: march .8s linear infinite; }
+@keyframes march { to { stroke-dashoffset: -26; } }
+.shadow { fill: #2d5a28; }   /* paint() sets its opacity; a CSS opacity here would override it */
+.ripple { fill: none; stroke: #fff; stroke-width: 3; opacity: 0; transform-box: fill-box; transform-origin: center; }
+.ripple.bad { stroke: #ff4d6d; }
+.ripple.show { animation: ripple .6s ease-out; }
+@keyframes ripple { from { opacity: 1; transform: scale(.4); } to { opacity: 0; transform: scale(1.9); } }
+.ball { fill: #dff24a; stroke: #a9c21f; stroke-width: 1.5; }
+.seam { fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; }
+.pop {
+  font: 700 34px 'Fredoka', 'Chalkboard SE', sans-serif; text-anchor: middle;
+  fill: #fff; stroke: var(--pink); stroke-width: 7; paint-order: stroke; opacity: 0;
+}
+.pop.show { animation: pop 1s ease-out; }
+@keyframes pop { 0% { opacity: 0; } 15% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; } }
+
+/* squishy parts */
+.b { stroke-width: 3; stroke-linejoin: round; }
+.shine { fill: #fff; opacity: .55; }
+.leaf { fill: #63d47c; stroke: #38a158; stroke-width: 2.5; stroke-linejoin: round; }
+.stem { fill: none; stroke: #38a158; stroke-width: 3; stroke-linecap: round; }
+.mark { fill: none; stroke: #e3a52e; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.seed { fill: #fff2a8; }
+.frosting { fill: #8fd6ff; stroke: #5db4ea; stroke-width: 2; }
+.hole { fill: #c98850; }
+.ear-in { fill: #ffb3d1; }
+.whisk { stroke: #8a6fd6; stroke-width: 1.8; stroke-linecap: round; }
+.eye { fill: #3a2440; }
+.glint { fill: #fff; }
+.blush { fill: #ff7fa8; opacity: .45; }
+.line { fill: none; stroke: #3a2440; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.happy, .oops { display: none; }   /* paint() swaps these in */
+
+/* game over */
+.overlay {
+  position: fixed; inset: 0; z-index: 50;
+  background: rgba(59, 42, 90, .5);
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+}
+.over-card {
+  background: #fffdf7; border-radius: 28px; padding: 28px 40px; text-align: center;
+  display: flex; flex-direction: column; align-items: center;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, .3);
+  animation: grow .4s cubic-bezier(.2, 1.6, .4, 1);
+}
+@keyframes grow { from { transform: scale(.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.over-face { font-size: 4rem; }
+.over-card h2 { font-size: 1.7rem; margin: 4px 0; }
+.over-card p { color: #7a6690; font-size: 1.4rem; font-weight: 700; margin-bottom: 18px; }
+
+/* portrait: bigger buttons, opponents in rows of three */
+@media (max-aspect-ratio: 4/5) {
+  .top-bar h1 { font-size: 1.3rem; }
+  .title-card { padding: 22px 18px; }
+  .cards.foes { grid-template-columns: repeat(3, 1fr); }
+  .board, .controls { width: 96vw; }
+  #screen-play.active { gap: 32px; }
+  .ctl { width: 112px; height: 112px; }
+  .ctl svg { width: 56px; height: 56px; }
+  .ctl.jump { width: 190px; border-radius: 56px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .pop.show { opacity: 1; }
+}
+
+/* 🏠 back to the arcade — top-left on every screen, above overlays */
+.home-btn {
+  position: fixed; top: 8px; left: 8px; z-index: 60;
+  width: 52px; height: 52px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1.7rem; text-decoration: none;
+  background: #fff; box-shadow: 0 3px 8px rgba(0, 0, 0, .25);
+}
+.home-btn:active { transform: scale(.92); }
+.top-bar { padding-left: 72px; }

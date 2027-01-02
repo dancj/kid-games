@@ -22,6 +22,7 @@ Kid-friendly browser games, built for iPad Safari, hosted on GitHub Pages.
 - Game rules that judge the player (star scoring, riddle checks) live in pure functions so tests can call them directly.
 - To animate an SVG property from JS (e.g. `setAttribute('opacity', …)`), don't also set that property in CSS: a CSS rule beats the SVG attribute, so the JS change never shows. Tunnel Pong's spin glow stayed invisible for this reason.
 - When projecting 3D → 2D, skip drawing anything behind the camera: the scale goes negative and SVG logs errors for negative `r`/`rx`/`ry`.
+- A computer opponent in forgiving kid physics never misses, so rallies never end. Give each level a chance to misjudge a ball, speed up long rallies, and have `test.js` play a bot against every level, asserting matches finish and each level is harder (Squishy Tennis).
 
 ## Testing
 
