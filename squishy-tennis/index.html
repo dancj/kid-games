@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Squishy Tennis</title>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a id="btnHome" class="home-btn" href="../" aria-label="Back to the arcade">🏠</a>
+
+<header class="top-bar">
+  <h1>🎾 Squishy Tennis</h1>
+  <div class="hud"><span id="score" class="pill"></span></div>
+</header>
+
+<!-- station 1: pick your squishy -->
+<div id="screen-pick" class="screen active">
+  <div class="title-card">
+    <h2>Pick your squishy!</h2>
+    <div id="squishies" class="cards"></div>
+  </div>
+</div>
+
+<!-- station 2: pick who to play -->
+<div id="screen-foes" class="screen">
+  <div class="title-card">
+    <div id="you" class="you"></div>
+    <h2>Who do you want to play?</h2>
+    <p>Bop the ball over the net. It can bounce <b>once</b> on your side!</p>
+    <div id="foes" class="cards foes"></div>
+    <button id="btnBack" class="small-btn">Change squishy</button>
+  </div>
+</div>
+
+<!-- station 3: play -->
+<div id="screen-play" class="screen">
+  <div id="board" class="board-wrap"></div>
+  <div class="controls">
+    <div class="ctl-group">
+      <button id="btnLeft" class="ctl" aria-label="Move left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 4.5 6.5 12l9 7.5z"/></svg></button>
+      <button id="btnRight" class="ctl" aria-label="Move right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 4.5 17.5 12l-9 7.5z"/></svg></button>
+    </div>
+    <button id="btnJump" class="ctl jump" aria-label="Jump"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 3.5 13h5.5v7h6v-7h5.5z"/></svg></button>
+  </div>
+</div>
+
+<!-- game over -->
+<div id="overlay-over" class="overlay hidden">
+  <div class="over-card">
+    <div id="overFace" class="over-face">🏆</div>
+    <h2 id="overTitle"></h2>
+    <p id="overScore"></p>
+    <button id="btnAgain" class="big-btn">Play again 🎾</button>
+    <button id="btnQuit" class="small-btn">Back</button>
+  </div>
+</div>
+
+<script src="game.js"></script>
+</body>
+</html>
