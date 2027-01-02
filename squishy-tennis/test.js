@@ -9,7 +9,7 @@ global.localStorage = { getItem: () => null, setItem() {} };
 global.document = { addEventListener: null };   // skips the UI wiring block
 
 const src = fs.readFileSync(path.join(__dirname, 'game.js'), 'utf8');
-eval(src + '\nmodule.exports = { VW, GROUND, WALL, NET_X, HOME, BR, TOP, POP, AIM, JUMP_V, JUMP_BUF, PSPEED, POINTS, SQUISHIES, LEVELS, opponents, boxDist, fly, hit, movePlayer, startGame, serve, step, think, landing, layout, drawBoard, portrait };');
+eval(src + '\nmodule.exports = { VW, GROUND, WALL, NET_X, HOME, BR, TOP, POP, AIM, JUMP_V, JUMP_BUF, PSPEED, POINTS, SQUISHIES, LEVELS, opponents, boxDist, fly, hit, movePlayer, startGame, serve, step, think, landing, layout, drawBoard, portrait, stickDir };');
 const g = module.exports;
 const DT = 1 / 120;
 const clean = (str, label) => assert(!/undefined|NaN|null/.test(str), `bad output: ${label}`);
@@ -230,5 +230,9 @@ console.log('fair kid wins out of 10, by level:', wins.join(' '));
 assert(wins[0] >= 7, 'a fair little player usually beats the first opponent');
 assert(wins[0] > wins[4], 'the last opponent is harder than the first');
 for (let seed = 1; seed <= 3; seed++) assert(match(0, 0, seed, null).over === 'lose', 'standing still loses, even to the first opponent');
+
+// joystick: dead zone in the middle, otherwise left or right
+assert(g.stickDir(0) === 0 && g.stickDir(.15) === 0 && g.stickDir(-.1) === 0, 'centre of the stick stands still');
+assert(g.stickDir(.6) === 1 && g.stickDir(-.9) === -1, 'push left or right to walk');
 
 console.log('squishy-tennis: all tests passed');

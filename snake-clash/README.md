@@ -65,7 +65,7 @@ where you hit, and your snake bursts into tumbling pieces (`crash()` /
 
 ## Controls
 
-Swipe anywhere on the board to turn. Arrow keys work on a laptop. No U-turns —
+Push the joystick beside (or under) the board to turn; it steers as soon as your finger moves. Arrow keys work on a laptop. No U-turns —
 you can't double back into your own neck.
 
 ## Rivals

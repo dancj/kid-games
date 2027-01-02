@@ -84,7 +84,6 @@ button { font-family: inherit; color: inherit; border: none; cursor: pointer; }
   border-radius: 18px;
   border: 5px dashed #7fb069;     /* dashed: the edges are openings, you wrap through them */
   box-shadow: 0 12px 30px rgba(31, 77, 51, .3);
-  touch-action: none;             /* swipes steer the snake, they don't scroll */
 }
 /* you: white outline, a pulsing ring round your head, and a YOU tag to start */
 .you .seg { stroke: #fff; stroke-width: .1; }
@@ -106,7 +105,24 @@ button { font-family: inherit; color: inherit; border: none; cursor: pointer; }
 @keyframes boom { from { transform: scale(.2); } 60% { transform: scale(1.2); } to { transform: scale(1); } }
 .boom.gulp { animation: gulp .6s ease-out forwards; }
 @keyframes gulp { from { transform: scale(.2); } 40% { transform: scale(1.2); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
-.hint { color: #5d7d6b; font-weight: 600; padding: 8px 0 10px; }
+/* joystick: beside the board in landscape, under it in portrait */
+#screen-play.active { flex-direction: row; gap: 16px; padding: 0 16px 12px 0; }
+#screen-play .board-wrap { width: auto; }
+.stick {
+  flex: none; position: relative;
+  width: 190px; height: 190px; border-radius: 50%;
+  background: radial-gradient(circle, #fff 0 30%, #e6f5dc 31%);
+  border: 5px solid #7fb069;
+  box-shadow: 0 8px 20px rgba(31, 77, 51, .3);
+  touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+.knob {
+  position: absolute; left: 50%; top: 50%;
+  width: 84px; height: 84px; margin: -42px 0 0 -42px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #8ee08e, var(--leaf));
+  box-shadow: 0 5px 0 #1f5c39;
+  pointer-events: none;
+}
 
 /* game over */
 .overlay {
@@ -129,6 +145,10 @@ button { font-family: inherit; color: inherit; border: none; cursor: pointer; }
   .top-bar h1 { font-size: 1.3rem; }
   .title-card { padding: 26px 22px; }
   .board { max-height: 60dvh; }
+  #screen-play.active { flex-direction: column; padding: 0 0 16px; }
+  #screen-play .board-wrap { width: 100%; }
+  .stick { width: 220px; height: 220px; }
+  .knob { width: 96px; height: 96px; margin: -48px 0 0 -48px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

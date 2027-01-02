@@ -75,7 +75,7 @@ button { font-family: inherit; color: inherit; border: none; cursor: pointer; }
 /* station 3: a 2:1 court with the buttons under it */
 #screen-play.active { justify-content: center; gap: 10px; }
 .board-wrap { display: flex; justify-content: center; width: 100%; min-height: 0; }
-.board, .controls { width: min(96vw, calc((100dvh - 200px) * 2)); }
+.board, .controls { width: min(96vw, calc((100dvh - 250px) * 2)); }
 .board {
   display: block; aspect-ratio: 2 / 1;
   border-radius: 18px;
@@ -83,7 +83,22 @@ button { font-family: inherit; color: inherit; border: none; cursor: pointer; }
   touch-action: none;   /* tap the court to run there; no scrolling or zooming */
 }
 .controls { display: flex; justify-content: space-between; align-items: center; }
-.ctl-group { display: flex; gap: 16px; }
+/* joystick: the knob follows your finger inside the ring */
+.stick {
+  position: relative; flex: none;
+  width: 150px; height: 150px; border-radius: 50%;
+  background: radial-gradient(circle, #fff 0 30%, #efe6fb 31%);
+  border: 5px solid #cdb8ee;
+  box-shadow: 0 6px 16px rgba(59, 42, 90, .25);
+  touch-action: none;
+}
+.knob {
+  position: absolute; left: 50%; top: 50%;
+  width: 70px; height: 70px; margin: -35px 0 0 -35px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #a98bf0, var(--lilac));
+  box-shadow: 0 5px 0 #4f3699;
+  pointer-events: none;
+}
 .ctl {
   width: 92px; height: 92px; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
@@ -162,6 +177,8 @@ button { font-family: inherit; color: inherit; border: none; cursor: pointer; }
   .board, .controls { width: 96vw; }
   #screen-play.active { gap: 32px; }
   .ctl { width: 112px; height: 112px; }
+  .stick { width: 210px; height: 210px; }
+  .knob { width: 92px; height: 92px; margin: -46px 0 0 -46px; }
   .ctl svg { width: 56px; height: 56px; }
   .ctl.jump { width: 190px; border-radius: 56px; }
 }

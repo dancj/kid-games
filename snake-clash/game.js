@@ -213,6 +213,13 @@ function turn(sn, dir) {
   return true;
 }
 
+/* Joystick push (x, y from -1 to 1, measured from the pad's centre) -> a direction.
+   A small dead zone in the middle means "keep going". */
+function stickDir(x, y) {
+  if (Math.hypot(x, y) < .25) return null;
+  return Math.abs(x) > Math.abs(y) ? (x > 0 ? 'right' : 'left') : (y > 0 ? 'down' : 'up');
+}
+
 /* Shortest gap between two cells, remembering the board wraps. */
 function gap(a, b) {
   const dx = Math.abs(a.x - b.x), dy = Math.abs(a.y - b.y);
@@ -453,7 +460,7 @@ function renderBalls(s) {
 /* ============================== LOOP + UI ============================== */
 /* One requestAnimationFrame loop: a game tick every speedOf() ms, and every
    frame in between slides the snakes toward their next square. */
-let raf = 0, tickAt = 0, playAt = 0, crashAt = 0;
+let raf = 0, tickAt = 0, playAt = 0, crashAt = 0, want = null;   // want: where the joystick points
 const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function frame(now) {
@@ -462,6 +469,8 @@ function frame(now) {
   if (now - tickAt > ms * 3) tickAt = now - ms;   // back from a hidden tab: carry on, no fast-forward
   if (now - tickAt >= ms) {
     tickAt += ms;
+    // Keep asking: pointing straight back is refused, but it takes once you've turned.
+    if (want) turn(state.player, want);
     const res = tick(state);
     render();
     if (res === 'dead') { glide(1); return crash(now); }
@@ -562,15 +571,42 @@ function show(id) {
   $(id).classList.add('active');
 }
 
-/* Swipe anywhere on the board to steer; arrow keys work on a laptop. */
+/* Virtual joystick: touch anywhere on the pad and the knob follows your finger.
+   Direction is measured from the pad's centre, so the first touch already steers,
+   and it turns the moment your finger moves (no waiting for a lift). */
+function joystick(pad, onMove) {
+  const knob = pad.querySelector('.knob');
+  let id = null;
+  const move = (e) => {
+    const r = pad.getBoundingClientRect(), R = r.width / 2;
+    const dx = e.clientX - r.left - R, dy = e.clientY - r.top - R;
+    const m = Math.hypot(dx, dy), k = m > R * .55 ? (R * .55) / m : 1;   // knob stays in the ring
+    knob.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
+    onMove(dx / R, dy / R);
+  };
+  const end = (e) => {
+    if (e.pointerId !== id) return;
+    id = null;
+    knob.style.transform = '';
+    onMove(0, 0);
+  };
+  pad.addEventListener('pointerdown', (e) => {
+    if (id !== null) return;
+    e.preventDefault();
+    id = e.pointerId;
+    pad.setPointerCapture(id);   // keep steering even if the finger slides off the pad
+    move(e);
+  });
+  pad.addEventListener('pointermove', (e) => { if (e.pointerId === id) move(e); });
+  pad.addEventListener('pointerup', end);
+  pad.addEventListener('pointercancel', end);
+}
+
+/* Joystick on the iPad; arrow keys work on a laptop. */
 function wireControls() {
-  const board = $('board');
-  let sx = 0, sy = 0;
-  board.addEventListener('pointerdown', (e) => { sx = e.clientX; sy = e.clientY; });
-  board.addEventListener('pointerup', (e) => {
-    const dx = e.clientX - sx, dy = e.clientY - sy;
-    if (Math.abs(dx) < 18 && Math.abs(dy) < 18) return;   // a tap, not a swipe
-    turn(state.player, Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
+  joystick($('stick'), (x, y) => {
+    want = stickDir(x, y);
+    if (want && state.player) turn(state.player, want);
   });
   window.addEventListener('keydown', (e) => {
     const dir = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.key];

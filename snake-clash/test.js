@@ -27,7 +27,7 @@ global.document = {
 };
 
 const src = fs.readFileSync(path.join(__dirname, 'game.js'), 'utf8');
-eval(src + '\nmodule.exports = { COLS, ROWS, BABY, BALLS, SLOW, FAST, state, startGame, tick, turn, drawBoard, len, hatch, speedOf, slide, boomSvg, LEVELS, thumbSvg };');
+eval(src + '\nmodule.exports = { COLS, ROWS, BABY, BALLS, SLOW, FAST, state, startGame, tick, turn, drawBoard, len, hatch, speedOf, slide, boomSvg, LEVELS, thumbSvg, stickDir };');
 const g = module.exports;
 
 const ok = (svg, label) => assert(svg.includes('<svg') && !svg.includes('undefined') && !svg.includes('NaN'), `bad svg: ${label}`);
@@ -208,5 +208,10 @@ for (let i = 0; i < 80 && !s.over; i++) {
   assert(!s.balls.some(onRock), `no balls on rocks, tick ${i}`);
   assert(s.rivals.every((r) => !r.cells.some(onRock)), `no rivals on rocks, tick ${i}`);
 }
+
+// joystick: dead zone in the middle, otherwise the stronger push wins
+assert(g.stickDir(0, 0) === null && g.stickDir(.1, -.1) === null, 'centre of the stick does nothing');
+assert(g.stickDir(.9, .3) === 'right' && g.stickDir(-.5, .2) === 'left', 'sideways push');
+assert(g.stickDir(.2, -.8) === 'up' && g.stickDir(-.3, .6) === 'down', 'up/down push');
 
 console.log('all checks passed');

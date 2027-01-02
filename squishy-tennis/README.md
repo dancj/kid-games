@@ -16,7 +16,7 @@ Open `index.html` — no build step, works offline.
 
 ## Controls
 
-Hold ◀ ▶ to walk, tap ⬆ to jump. Each button is its own finger, so you can hold
+Push the joystick left/right to walk, tap ⬆ to jump. Each is its own finger, so you can hold
 one and tap another. Or tap the court and your squishy walks there. Arrow keys /
 A D and W / space work on a laptop. A jump tapped just before landing still
 happens (`JUMP_BUF`).

@@ -424,7 +424,7 @@ function paint(s) {
 
 /* ============================== LOOP + UI ============================== */
 let raf = 0, last = 0, pick = 0, next = 0;
-const held = new Set();   // what's holding a direction: 'kL' / 'kR' keys, 'bL' / 'bR' buttons
+const held = new Set();   // what's holding a direction: 'kL' / 'kR' keys, 'jL' / 'jR' joystick
 const dirNow = () => ([...held].some((h) => h[1] === 'R') ? 1 : 0) - ([...held].some((h) => h[1] === 'L') ? 1 : 0);
 const jump = () => { if (state.me) state.me.input.jump = JUMP_BUF; };
 // Let go of everything: a key or finger lifted in another tab, or a mouse let go over
@@ -530,18 +530,56 @@ function finish(won) {
   $('overlay-over').classList.remove('hidden');
 }
 
-/* Hold ◀ ▶ to walk, tap ⬆ to jump, or tap the court to run there. Each button is
-   its own pointer, so you can hold one and tap another. Arrow keys / A D W / space
-   on a laptop. */
+/* Joystick push (x from -1 to 1, measured from the pad's centre) -> -1, 0 or 1.
+   A small dead zone in the middle means "stand still". */
+const stickDir = (x) => (Math.abs(x) < .2 ? 0 : Math.sign(x));
+
+/* Virtual joystick: touch anywhere on the pad and the knob follows your finger.
+   Direction is measured from the pad's centre, so the first touch already moves you. */
+function joystick(pad, onMove) {
+  const knob = pad.querySelector('.knob');
+  let id = null;
+  const move = (e) => {
+    const r = pad.getBoundingClientRect(), R = r.width / 2;
+    const dx = e.clientX - r.left - R, dy = e.clientY - r.top - R;
+    const m = Math.hypot(dx, dy), k = m > R * .55 ? (R * .55) / m : 1;   // knob stays in the ring
+    knob.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
+    onMove(dx / R, dy / R);
+  };
+  const end = (e) => {
+    if (e.pointerId !== id) return;
+    id = null;
+    knob.style.transform = '';
+    onMove(0, 0);
+  };
+  pad.addEventListener('pointerdown', (e) => {
+    if (id !== null) return;
+    e.preventDefault();
+    id = e.pointerId;
+    pad.setPointerCapture(id);   // keep steering even if the finger slides off the pad
+    move(e);
+  });
+  pad.addEventListener('pointermove', (e) => { if (e.pointerId === id) move(e); });
+  pad.addEventListener('pointerup', end);
+  pad.addEventListener('pointercancel', end);
+}
+
+/* Push the joystick to walk, tap ⬆ to jump, or tap the court to run there. The stick
+   and ⬆ are separate fingers, so you can run and jump at once. Arrow keys / A D W /
+   space on a laptop. */
 function wireControls() {
-  const press = (id, down, up) => {
-    const el = $(id), off = () => { el.classList.remove('down'); if (up) up(); };
+  const press = (id, down) => {
+    const el = $(id), off = () => el.classList.remove('down');
     el.addEventListener('pointerdown', (e) => { e.preventDefault(); el.classList.add('down'); down(); });
     el.addEventListener('pointerup', off);
     el.addEventListener('pointercancel', off);
   };
-  press('btnLeft', () => held.add('bL'), () => held.delete('bL'));
-  press('btnRight', () => held.add('bR'), () => held.delete('bR'));
+  joystick($('stick'), (x) => {
+    held.delete('jL');
+    held.delete('jR');
+    const d = stickDir(x);
+    if (d) held.add(d > 0 ? 'jR' : 'jL');
+  });
   press('btnJump', jump);
   $('board').addEventListener('pointerdown', (e) => {
     const svg = $('board').querySelector('svg');
