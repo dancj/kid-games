@@ -242,98 +242,38 @@ button { font-family: inherit; color: inherit; border: none; cursor: pointer; }
   .drawers .station-label:not(:first-child) { margin-top: 10px; }
 }
 
-/* ============ restaurant mode: behind the counter, oven on the back wall ============ */
+/* ============ title buttons, save info ============ */
 .title-btns { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }
 .rest-btn:active { box-shadow: 0 1px 0 #3f7233; }
 .save-info { margin: 14px 0 0; font-size: 1.2rem; font-weight: 600; }
 .reset-btn { margin-top: 10px; padding: 10px 18px; border: 0; border-radius: 14px; background: none; color: #8a6a55; font: inherit; font-size: 1rem; text-decoration: underline; cursor: pointer; }
 
-.scene-wall, .line, .register { display: none; }
-.restaurant .decor-shelf { display: none; }
-
-.restaurant .scene-wall {
-  display: flex; justify-content: center; align-items: flex-end; position: relative;
-  height: 26dvh; min-height: 130px; padding-top: 6px;
-  background:
-    linear-gradient(180deg, transparent 88%, rgba(92, 58, 33, .18)),
-    repeating-linear-gradient(90deg, #f6e2c0 0 46px, #eed3a8 46px 48px);
-  border-bottom: 12px solid #a8703c;
+/* kitchen mode: the pizza moves station to station */
+.steps, .step-label, .step-nav { display: none; }
+.kitchen .actions, .kitchen .station-label, .kitchen .bins:empty { display: none; }
+.kitchen .steps { display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; padding-top: 4px; }
+.step {
+  display: flex; flex-direction: column; align-items: center; position: relative;
+  font-size: .75rem; font-weight: 600; padding: 4px 10px; border-radius: 14px; opacity: .45;
 }
-.wall-oven { height: 100%; }
-.wall-oven svg { height: 100%; display: block; }
-.wall-oven .flame { visibility: hidden; }
-.wall-oven.hot .flame { visibility: visible; }
-.wall-label {
-  position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 6;
-  background: var(--cream); padding: 4px 16px; border-radius: 999px; white-space: nowrap;
-  font-weight: 700; font-size: 1.1rem; box-shadow: 0 3px 8px rgba(92, 58, 33, .3);
-}
-.wall-label:empty { display: none; }
-.wall-track {
-  position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); z-index: 6;
-  width: min(60%, 260px); margin: 0; background: rgba(92, 58, 33, .3);
-}
-
-/* decorations each have a spot in the room */
-.scene-decor { position: absolute; inset: 0; pointer-events: none; font-size: 2.4rem; }
-.deco { position: absolute; }
-.deco-plant { left: 3%; bottom: 0; font-size: 3rem; }
-.deco-lights { top: 2px; left: 4%; right: 4%; text-align: center; letter-spacing: 1.2em; }
-.deco-lights::after { content: '✨✨✨'; }
-.deco-jukebox { right: 4%; bottom: 0; font-size: 3rem; }
-.deco-disco { top: 6px; left: 20%; animation: spin 3s linear infinite; }
-.deco-cat { right: 22%; bottom: 0; }
-@keyframes spin { to { transform: rotate(360deg); } }
-
-/* behind the counter: wall, counter, customers, drawers (DOM order puts customers first) */
-.restaurant .work-area { order: 1; }
-.restaurant .customer-row { order: 2; }
-.restaurant .drawers { order: 3; }
-
-/* the counter the pizza sits on */
-.restaurant .work-area { background: linear-gradient(180deg, transparent 62%, #d9a468 62%, #b77b42); }
-
-/* the pizza travels between stations; JS measures --dx/--dy/--s for this screen */
-.restaurant #pizza svg { position: relative; z-index: 5; transition: transform .7s ease-in-out, opacity .5s; }
-.restaurant #pizza.moving svg { transform: translate(var(--dx), var(--dy)) scale(var(--s)); }
-.restaurant #pizza.gone svg { opacity: 0; }
-
-/* drawers and buttons rest while the pizza is away from the counter (🔊 stays live) */
-.restaurant:not(.at-prep) .drawers,
-.restaurant:not(.at-prep) .target-chips,
-.restaurant:not(.at-prep) .actions { opacity: .4; pointer-events: none; filter: grayscale(.5); transition: opacity .3s; }
-
-/* customers: the front one steps up, the line waits, guests leave */
-.restaurant .register { display: block; font-size: 2.2rem; }
-.restaurant .line {
-  display: flex; gap: 2px; font-size: 2.2rem; min-width: 0; overflow: hidden;
-  padding-left: 10px; border-left: 3px dashed rgba(92, 58, 33, .25);
-}
-.guest { animation: bob 1.6s ease-in-out infinite alternate; }
-.guest:nth-child(2n) { animation-delay: .4s; }
-@keyframes bob { to { transform: translateY(-4px); } }
-.restaurant .customer.stepping { animation: stepUp .5s ease-out; }
-@keyframes stepUp { from { transform: translateX(120px); opacity: 0; } }
-.restaurant .customer.served { transition: transform .6s ease-in, opacity .6s; transform: translateX(-140px); opacity: 0; }
-.restaurant .customer.storming { animation: stormOut .7s ease-in forwards; }
-@keyframes stormOut {
-  20% { transform: rotate(-10deg); } 40% { transform: rotate(10deg); }
-  to { transform: translateX(-160px); opacity: 0; }
-}
-
-/* portrait: wall, counter, customers, then drawers — the counter pizza keeps its size first */
-@media (max-aspect-ratio: 4/5) {
-  .restaurant .scene-wall { height: 20dvh; }
-  .restaurant .line { font-size: 1.7rem; }
-}
-
-/* landscape: the shop on the left, drawers in the side column */
+.step .ico { font-size: 1.6rem; }
+.step.done { opacity: .85; }
+.step.done::after { content: '✓'; position: absolute; top: 0; right: 2px; color: #2e7d32; font-weight: 700; }
+.step.now { opacity: 1; background: #fff; box-shadow: 0 3px 8px rgba(92, 58, 33, .2); transform: scale(1.12); }
+.kitchen .step-label { display: block; font-size: 1.3rem; font-weight: 700; text-align: center; }
+.kitchen .step-nav { display: flex; gap: 14px; align-items: center; padding-bottom: 6px; }
+.step-track { width: min(60%, 260px); margin: 0; background: rgba(92, 58, 33, .2); }
+#btnNext { font-size: 1.4rem; padding: 14px 36px; }
+#btnNext:disabled { filter: grayscale(1); opacity: .45; }
+#btnNext:not(:disabled) { animation: nudge 1.2s ease-in-out infinite alternate; }
+@keyframes nudge { to { transform: translateX(6px); } }
+.kitchen #pizza { cursor: pointer; }
+.kitchen .bin { min-width: 96px; }
+.kitchen .bin svg { width: 60px; height: 60px; }
+/* oven, slicing and serving need no drawers: the pizza gets the whole width */
+.kitchen:not(.at-prep) .drawers { display: none; }
 @media (min-aspect-ratio: 5/4) {
-  #screen-shop.restaurant.active { grid-template-rows: auto minmax(0, 1fr) auto; }
-  .restaurant .scene-wall { grid-column: 1; grid-row: 1; }
-  .restaurant .work-area { grid-column: 1; grid-row: 2; }
-  .restaurant .customer-row { grid-column: 1; grid-row: 3; }
-  .restaurant .drawers { grid-row: 1 / 4; }
+  #screen-shop.kitchen.active:not(.at-prep) { grid-template-columns: 1fr; }
 }
 
 @media (prefers-reduced-motion: reduce) {

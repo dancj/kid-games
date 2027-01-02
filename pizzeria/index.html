@@ -27,7 +27,7 @@
     <p>Customers order in riddles. Build the right pizza, bake it, slice it up — great service means great tips! Spend your money on ovens and decorations at the store.</p>
     <div class="title-btns">
       <button id="btnOpen" class="big-btn">Open the Shop! 🔔</button>
-      <button id="btnRestaurant" class="big-btn rest-btn">Restaurant 🏪</button>
+      <button id="btnKitchen" class="big-btn rest-btn">Pizza Kitchen 👩‍🍳</button>
     </div>
     <p id="saveInfo" class="save-info hidden"></p>
     <button id="btnReset" class="reset-btn hidden">Start over</button>
@@ -36,17 +36,8 @@
 
 <!-- shop -->
 <div id="screen-shop" class="screen">
-  <!-- restaurant mode: back wall with the oven -->
-  <div class="scene-wall">
-    <div id="sceneDecor" class="scene-decor"></div>
-    <div id="wallOven" class="wall-oven"></div>
-    <div id="wallLabel" class="wall-label"></div>
-    <div id="wallTrack" class="oven-track wall-track hidden"><div id="wallBar" class="oven-bar"></div></div>
-  </div>
-
   <div class="customer-row">
-    <div class="register" aria-hidden="true">💵</div>
-    <div id="custBox" class="customer">
+    <div class="customer">
       <div id="custFace" class="cust-face">🧑</div>
       <div id="custName" class="cust-name"></div>
     </div>
@@ -58,21 +49,28 @@
       <div class="patience-label">Patience</div>
       <div class="patience-track"><div id="patienceBar" class="patience-bar"></div></div>
     </div>
-    <div id="line" class="line" aria-label="Customers waiting"></div>
   </div>
 
   <div id="decorShelf" class="decor-shelf hidden"></div>
 
   <div class="work-area">
+    <!-- kitchen mode: which station the pizza is at -->
+    <div id="steps" class="steps"></div>
+    <div id="stepLabel" class="step-label"></div>
     <div id="targetChips" class="target-chips hidden">
       <button class="chip sel" data-target="whole">Whole 🍕</button>
       <button class="chip" data-target="left">Left half ◐</button>
       <button class="chip" data-target="right">Right half ◑</button>
     </div>
     <div id="pizza"></div>
+    <div id="stepTrack" class="oven-track step-track hidden"><div id="stepBar" class="oven-bar"></div></div>
     <div class="actions">
       <button id="btnClearPizza" class="small-btn">🗑 Scrape it off</button>
       <button id="btnServePizza" class="serve-btn">Bake it! 🔥</button>
+    </div>
+    <div class="step-nav">
+      <button id="btnBack" class="small-btn">⬅ Back</button>
+      <button id="btnNext" class="serve-btn">Next ➡</button>
     </div>
   </div>
 

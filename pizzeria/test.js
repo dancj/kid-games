@@ -36,7 +36,7 @@ const store = {};
 global.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
 
 const src = fs.readFileSync(path.join(__dirname, 'game.js'), 'utf8');
-eval(src + '\nmodule.exports = { state, freshPizza, unionSet, TEMPLATES, TOPPINGS, newOrder, drawPizza, ovenSvg, pieceSvg, spotsFor, HALF_UNLOCK, UPGRADES, bakeMs, decoCount, canBuy, buyUpgrade, CUTS_NEEDED, speak, stopSpeaking, scorePizza, makeLine, NAMES, FACES, tapBin, tapSlice, servePizza, customerLeaves, nextCustomer, CUSTOMERS_PER_DAY, decorSpotsHtml, lineHtml, saveShop, loadShop };');
+eval(src + '\nmodule.exports = { state, freshPizza, unionSet, TEMPLATES, TOPPINGS, newOrder, drawPizza, ovenSvg, pieceSvg, spotsFor, HALF_UNLOCK, UPGRADES, bakeMs, decoCount, canBuy, buyUpgrade, CUTS_NEEDED, speak, stopSpeaking, scorePizza, makeLine, NAMES, FACES, tapBin, tapSlice, servePizza, customerLeaves, nextCustomer, CUSTOMERS_PER_DAY, saveShop, loadShop, STATIONS, stationNav, stepsHtml, nextStation, prevStation, tapPizza, startSlicing };');
 const g = module.exports;
 
 const P = (whole = [], left = [], right = []) => ({ whole: new Set(whole), left: new Set(left), right: new Set(right) });
@@ -173,8 +173,8 @@ g.stopSpeaking();
   g.state.mode = 'simple';
   const r = g.scorePizza(c, pizza, 1, 1);
   assert.deepStrictEqual([r.correct, r.price, r.tip, r.total], [true, 10, 6, 16], 'correct: price 8+2, tip ceil(1*(3+2))+1');
-  g.state.mode = 'restaurant';
-  assert.deepStrictEqual(g.scorePizza(c, pizza, 1, 1), r, 'restaurant mode pays exactly the same');
+  g.state.mode = 'kitchen';
+  assert.deepStrictEqual(g.scorePizza(c, pizza, 1, 1), r, 'kitchen mode pays exactly the same');
   g.state.mode = 'simple';
   const cheesy = g.scorePizza(c, P(['sauce', 'xcheese', 'ham']), 0.5, 0);
   assert.strictEqual(cheesy.price, 10, 'extra cheese counts toward price');
@@ -237,37 +237,55 @@ g.stopSpeaking();
   assert.strictEqual(g.state.dayServed, before + 1, 'storm-off counts once toward the day');
 }
 
-// restaurant scene pieces render clean
-{
-  assert.strictEqual(g.decorSpotsHtml(new Set()), '', 'no decorations, nothing in the room');
-  const all = g.decorSpotsHtml(new Set(g.UPGRADES.map(u => u.id)));
-  g.UPGRADES.filter(u => u.deco).forEach(u => assert(all.includes(u.emoji) && all.includes(`deco-${u.id}`), `decoration ${u.id} has its spot`));
-  assert(!all.includes('🔥') && !all.includes('🚀'), 'ovens are not decorations');
-  assert(!/undefined|NaN/.test(all), 'decor html clean');
-  const line = g.makeLine(4);
-  const lh = g.lineHtml(line);
-  line.forEach(q => assert(lh.includes(q.face), 'waiting guest shown'));
-  assert.strictEqual(g.lineHtml([]), '', 'empty line shows no one');
-  g.state.pizza = P(['sauce', 'pepperoni']);
-  const empty = g.ovenSvg({ empty: true });
-  assert(empty.includes('<svg') && !/undefined|NaN/.test(empty), 'empty wall oven renders');
-  assert(!empty.includes('r="122"'), 'wall oven holds no pizza of its own');
-  assert(g.ovenSvg().includes('r="122"'), 'simple-mode oven still shows the pizza inside');
-}
-
-// restaurant mode slices on the counter: four taps reach the register, bake time unchanged
+// kitchen mode: the pizza walks station to station, Next only once each job is done
 {
   g.state.owned = new Set();
-  const ms = g.bakeMs(); // simple mode
-  g.state.mode = 'restaurant';
+  const ms = g.bakeMs();
+  g.state.mode = 'kitchen';
   g.state.line = g.makeLine(2);
+  const served = g.state.dayServed;
   g.nextCustomer();
-  g.state.stage = 'slice';
-  g.state.cuts = 0;
-  for (let i = 0; i < g.CUTS_NEEDED; i++) g.tapSlice();
-  assert.strictEqual(g.state.stage, 'register', 'restaurant: last cut goes to the register');
+  const at = () => g.STATIONS[g.state.station].id;
+  assert.strictEqual(at(), 'sauce', 'kitchen starts at the sauce station');
+  assert(!g.unionSet(g.state.pizza).has('sauce'), 'kitchen starts on bare dough');
+  g.prevStation();
+  assert.strictEqual(at(), 'sauce', 'no station before sauce');
+  g.tapPizza(); g.tapPizza();
+  assert(g.state.pizza.whole.has('sauce'), 'tapping the pizza spreads sauce (and a 2nd tap keeps it)');
+  g.nextStation();
+  assert.strictEqual(at(), 'cheese', 'next: cheese');
+  g.prevStation();
+  assert.strictEqual(at(), 'sauce', 'back while building');
+  g.nextStation(); g.nextStation();
+  assert.strictEqual(at(), 'toppings', 'next: toppings');
+  g.tapBin('olive');
+  assert(g.unionSet(g.state.pizza).has('olive'), 'toppings station: drawer tap adds');
+  g.nextStation();
+  assert.strictEqual(at(), 'oven', 'next: oven');
+  assert.strictEqual(g.state.stage, 'oven', 'arriving at the oven bakes');
+  g.nextStation(); g.prevStation();
+  assert.strictEqual(at(), 'oven', 'stuck in the oven until it dings');
+  g.startSlicing();
+  assert.strictEqual(at(), 'oven', 'ding waits for the kid to move on');
+  g.tapPizza();
+  assert.strictEqual(g.state.cuts, 0, 'no slicing inside the oven');
+  g.nextStation();
+  assert.strictEqual(at(), 'slice', 'next: slice');
+  g.nextStation();
+  assert.strictEqual(at(), 'slice', 'cannot skip slicing');
+  for (let i = 0; i < g.CUTS_NEEDED; i++) g.tapPizza();
+  assert.strictEqual(g.state.stage, 'register', 'four taps slice it');
+  g.nextStation();
+  assert.strictEqual(at(), 'serve', 'next: serve');
+  g.nextStation(); g.nextStation();
+  assert.strictEqual(g.state.dayServed, served + 1, 'serve scores once, even on a double tap');
   assert.strictEqual(g.bakeMs(), ms, 'mode never changes bake time');
   g.state.mode = 'simple';
+
+  assert.deepStrictEqual(g.stationNav(0, null), { back: false, next: false }, 'stormed off: nowhere to go');
+  const bar = g.stepsHtml(2);
+  assert.strictEqual(bar.split('step done').length - 1, 2, 'two stations done');
+  assert(bar.includes('step now') && !/undefined|NaN/.test(bar), 'steps bar clean');
 }
 
 // save: money, lifetime earnings, upgrades and day survive a reload

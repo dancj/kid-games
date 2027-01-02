@@ -41,6 +41,23 @@ const UPGRADES = [
 
 const CUTS_NEEDED = 4; // taps to slice a pizza into 8
 
+// Kitchen mode: the pizza moves station to station; Next ➡ or a swipe advances.
+// bin = the one drawer a station offers (tapping the pizza adds it too)
+const STATIONS = [
+  { id: 'sauce', icon: '🍅', label: 'Sauce', say: 'Tap to spread the sauce! 🍅', bin: 'sauce' },
+  { id: 'cheese', icon: '🧀', label: 'Cheese', say: 'Extra cheese? 🧀', bin: 'xcheese' },
+  { id: 'toppings', icon: '🍄', label: 'Toppings', say: 'Add the toppings! 👇' },
+  { id: 'oven', icon: '🔥', label: 'Bake', say: 'Into the oven! 🔥' },
+  { id: 'slice', icon: '🔪', label: 'Slice', say: 'Tap the pizza to slice it! 🔪' },
+  { id: 'serve', icon: '🛎', label: 'Serve', say: 'Ready to serve! 🛎' },
+];
+
+// which way the kitchen can move: back only while building, next once the station's job is done
+function stationNav(i, stage) {
+  const ready = { oven: 'slice', slice: 'register', serve: 'register' }[STATIONS[i].id] || 'prep';
+  return { back: stage === 'prep' && i > 0, next: stage === ready };
+}
+
 const NAMES = ['Andy', 'Margot', 'Zoe', 'Leo', 'Ruby', 'Max', 'Mia', 'Sam', 'Lily', 'Oscar', 'Nina', 'Theo'];
 const FACES = ['🧑', '👧', '👦', '👵', '👴', '🧔', '👩', '🧒', '👱', '🧕'];
 
@@ -62,9 +79,10 @@ const state = {
   patienceTotal: 50,  // seconds
   tickId: null,
   bakeId: null,
-  mode: 'simple',     // or 'restaurant'
+  mode: 'simple',     // or 'kitchen'
   stage: null,        // 'prep' → 'oven' → 'slice' → 'register'; null between customers
-  line: [],           // {name, face}
+  station: 0,         // kitchen mode: index into STATIONS
+  line: [],           // the day's guests, {name, face}
   cuts: 0,
   target: 'whole',
   pizza: null,        // {whole:Set, left:Set, right:Set}
@@ -79,7 +97,8 @@ function loadShop() {
   try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s) Object.assign(state, s, { owned: new Set(s.owned) }); } catch { /* none saved */ }
 }
 
-function freshPizza() { return { whole: new Set(['sauce']), left: new Set(), right: new Set() }; }
+// kitchen mode starts on bare dough: spreading the sauce is the first station
+function freshPizza() { return { whole: new Set(inKitchen() ? [] : ['sauce']), left: new Set(), right: new Set() }; }
 
 function unlocked() { return TOPPINGS.filter(t => t.unlock <= state.earned); }
 function pickable() { return unlocked().filter(t => !t.tags.includes('base')); } // riddle candidates
@@ -340,7 +359,7 @@ function drawPizza(opts) {
   return `<svg viewBox="0 0 260 260" xmlns="http://www.w3.org/2000/svg">${drawPizzaInner(opts)}</svg>`;
 }
 
-function ovenSvg(opts = {}) {
+function ovenSvg() {
   const flames = [70, 120, 170, 220, 270].map((x, i) =>
     `<path class="flame f${i}" d="M${x} 252 Q${x - 9} 236 ${x} 220 Q${x + 9} 236 ${x} 252 Z" fill="#ff9f3a"/>
      <path class="flame f${(i + 2) % 5}" d="M${x} 250 Q${x - 4} 240 ${x} 232 Q${x + 4} 240 ${x} 250 Z" fill="#ffd447"/>`).join('');
@@ -350,7 +369,7 @@ function ovenSvg(opts = {}) {
     <circle cx="262" cy="40" r="9" fill="#3a2417"/><circle cx="292" cy="40" r="9" fill="#3a2417"/>
     <circle cx="262" cy="40" r="3" fill="#e8b45a"/><circle cx="292" cy="40" r="3" fill="#e8b45a"/>
     <rect class="oven-door" x="30" y="78" width="280" height="184" rx="14" fill="#2b1a10"/>
-    ${opts.empty ? '' : `<g transform="translate(98 90) scale(0.55)">${drawPizzaInner()}</g>`}
+    <g transform="translate(98 90) scale(0.55)">${drawPizzaInner()}</g>
     ${flames}
     <rect x="30" y="78" width="280" height="184" rx="14" fill="none" stroke="#5c3a21" stroke-width="8"/>
     <rect x="120" y="284" width="100" height="10" rx="5" fill="#5c3a21"/>
@@ -361,35 +380,53 @@ function ovenSvg(opts = {}) {
 
 const $ = (id) => document.getElementById(id);
 
-/* ============================== RESTAURANT SCENE ============================== */
+/* ============================== KITCHEN STATIONS ============================== */
 
-function decorSpotsHtml(owned) {
-  return ownedDecos(owned)
-    .map(u => `<span class="deco deco-${u.id}" title="${u.name}">${u.emoji}</span>`).join('');
-}
-function lineHtml(line) { return line.map(q => `<span class="guest" title="${q.name}">${q.face}</span>`).join(''); }
-
-const inScene = () => state.mode === 'restaurant';
-const reducedMotion = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-// scene moves wait for their CSS slide; with reduced motion the next step happens at once
-function later(fn, ms) { if (inScene() && !reducedMotion()) setTimeout(fn, ms); else fn(); }
+const inKitchen = () => state.mode === 'kitchen';
 
 function setStage(s) {
   state.stage = s;
   $('screen-shop').classList.toggle('at-prep', s === 'prep');
 }
-function showLabel(text) { $(inScene() ? 'wallLabel' : 'ovenLabel').textContent = text; }
+function showLabel(text) { $(inKitchen() ? 'stepLabel' : 'ovenLabel').textContent = text; }
 
-// slide the counter pizza onto a target box (measured live — the grid differs per iPad size)
-function slideTo(rect, fit) {
-  const box = $('pizza');
-  const a = box.querySelector('svg').getBoundingClientRect();
-  box.style.setProperty('--dx', `${rect.left + rect.width / 2 - (a.left + a.width / 2)}px`);
-  box.style.setProperty('--dy', `${rect.top + rect.height / 2 - (a.top + a.height / 2)}px`);
-  box.style.setProperty('--s', Math.min(rect.width / a.width, rect.height / a.height) * fit);
-  box.classList.add('moving');
+const stepsHtml = (i) => STATIONS.map((s, j) =>
+  `<span class="step ${j < i ? 'done' : j === i ? 'now' : ''}"><span class="ico">${s.icon}</span>${s.label}</span>`).join('');
+
+function goStation(i) {
+  state.station = i;
+  const st = STATIONS[i];
+  $('steps').innerHTML = stepsHtml(i);
+  $('targetChips').classList.toggle('hidden', st.id !== 'toppings' || !halvesUnlocked());
+  showLabel(st.say);
+  if (st.id === 'oven') servePizza();
+  else if (st.id === 'slice') showBaked();
+  else if (st.id !== 'serve') refreshPizza(); // serve keeps the sliced pizza on show
+  updateNav();
 }
-const ovenMouth = () => $('wallOven').querySelector('.oven-door').getBoundingClientRect();
+
+function updateNav() {
+  const { back, next } = stationNav(state.station, state.stage);
+  const up = STATIONS[state.station + 1];
+  $('btnBack').classList.toggle('hidden', !back);
+  $('btnNext').disabled = !next;
+  $('btnNext').textContent = up ? `${up.icon} Next ➡` : 'Serve it! 🛎';
+}
+
+function nextStation() {
+  if (!stationNav(state.station, state.stage).next) return;
+  if (STATIONS[state.station].id === 'serve') { setStage(null); scoreAndShow(); return; }
+  goStation(state.station + 1);
+}
+function prevStation() { if (stationNav(state.station, state.stage).back) goStation(state.station - 1); }
+
+// tapping the pizza: slice it, or add this station's one ingredient (the drawer takes it off)
+function tapPizza() {
+  if (!inKitchen()) return;
+  const st = STATIONS[state.station];
+  if (st.id === 'slice') tapSlice();
+  else if (st.bin && !regionOf(st.bin)) tapBin(st.bin);
+}
 
 function binSvg(t) {
   const [x, y, s] = [23, 23, 41];
@@ -410,8 +447,12 @@ function buildBins() {
       ${locked ? `<span class="lock-badge">🔒</span><span class="price-tag">earn $${t.unlock}</span>` : ''}
       <span class="item-name">${t.name}</span></button>`;
   };
-  $('baseBins').innerHTML = TOPPINGS.filter(t => t.tags.includes('base')).map(bin).join('');
-  $('bins').innerHTML = TOPPINGS.filter(t => !t.tags.includes('base')).map(bin).join('');
+  // kitchen: each station opens only its own drawers
+  const st = inKitchen() ? STATIONS[state.station] : null;
+  const base = TOPPINGS.filter(t => t.tags.includes('base') && (!st || t.id === st.bin));
+  const tops = st && st.id !== 'toppings' ? [] : TOPPINGS.filter(t => !t.tags.includes('base'));
+  $('baseBins').innerHTML = base.map(bin).join('');
+  $('bins').innerHTML = tops.map(bin).join('');
   document.querySelectorAll('.bin[data-id]').forEach(b => { b.onclick = () => tapBin(b.dataset.id); });
 }
 
@@ -459,13 +500,6 @@ function faceFor(frac) { return frac > 0.75 ? '😊' : frac > 0.5 ? '🙂' : fra
 function nextCustomer() {
   state.customer = newOrder(state.line.shift());
   setStage('prep');
-  $('pizza').classList.remove('moving', 'gone');
-  const cust = $('custBox');
-  cust.classList.remove('storming', 'served', 'stepping');
-  void cust.offsetWidth; // restart the step-up animation
-  cust.classList.add('stepping');
-  $('line').innerHTML = lineHtml(state.line);
-  $('wallLabel').textContent = '';
   state.pizza = freshPizza();
   state.patience = 1;
   state.patienceTotal = Math.max(25, 50 - state.served * 2);
@@ -474,7 +508,7 @@ function nextCustomer() {
   $('custName').textContent = state.customer.name;
   $('custFace').textContent = state.customer.face;
   $('riddle').textContent = state.customer.text;
-  refreshPizza();
+  if (inKitchen()) goStation(0); else refreshPizza();
   updatePatience();
 
   clearInterval(state.tickId);
@@ -504,8 +538,7 @@ function customerLeaves() {
   state.served++;
   state.dayServed++;
   updateHud();
-  $('custBox').classList.add('storming');
-  later(() => showResult('😡', `${state.customer.name} stormed off!`, 'Too slow — try to serve before the patience bar runs out.', 'No sale. $0'), 700);
+  showResult('😡', `${state.customer.name} stormed off!`, 'Too slow — try to serve before the patience bar runs out.', 'No sale. $0');
 }
 
 /* ============================== SERVE & SCORE ============================== */
@@ -518,11 +551,10 @@ function servePizza() {
   stopSpeaking();
   state.cuts = 0;
   showLabel('Into the oven! 🔥');
-  const bar = $(inScene() ? 'wallBar' : 'ovenBar');
-  if (inScene()) {
-    slideTo(ovenMouth(), 0.9);
-    $('wallOven').classList.add('hot');
-    $('wallTrack').classList.remove('hidden');
+  const bar = $(inKitchen() ? 'stepBar' : 'ovenBar');
+  if (inKitchen()) {
+    $('pizza').innerHTML = ovenSvg();
+    $('stepTrack').classList.remove('hidden');
   } else {
     $('ovenStage').innerHTML = ovenSvg();
     $('ovenTrack').classList.remove('hidden');
@@ -540,33 +572,18 @@ function servePizza() {
 }
 
 function showBaked() {
-  const opts = { baked: true, cuts: state.cuts };
-  // scene: redraw inside the same <svg> so its slide back to the counter isn't cut short by a tap
-  if (inScene()) $('pizza').querySelector('svg').innerHTML = drawPizzaInner(opts);
-  else $('ovenStage').innerHTML = `<div class="slice-wrap">${drawPizza(opts)}</div>`;
+  const svg = drawPizza({ baked: true, cuts: state.cuts });
+  if (inKitchen()) $('pizza').innerHTML = svg;
+  else $('ovenStage').innerHTML = `<div class="slice-wrap">${svg}</div>`;
 }
 
 function startSlicing() {
   setStage('slice');
+  // kitchen: the pizza waits in the oven until the kid moves it on to the slicing station
+  if (inKitchen()) { $('stepTrack').classList.add('hidden'); showLabel("Ding! 🔔 It's baked!"); updateNav(); return; }
+  $('ovenTrack').classList.add('hidden');
   showLabel('Ding! 🔔 Tap the pizza to slice it! 🔪');
-  showBaked(); // in the scene it appears in the oven, then slides back down to the counter
-  if (inScene()) {
-    $('wallOven').classList.remove('hot');
-    $('wallTrack').classList.add('hidden');
-    $('pizza').classList.remove('moving');
-  } else {
-    $('ovenTrack').classList.add('hidden');
-  }
-}
-
-// last slice cut: the pizza goes across the register to the customer, who leaves with it
-function handOver() {
-  slideTo($('custFace').getBoundingClientRect(), 1);
-  later(() => {
-    $('custBox').classList.add('served');
-    $('pizza').classList.add('gone');
-    later(scoreAndShow, 600);
-  }, 700);
+  showBaked();
 }
 
 function tapSlice() {
@@ -576,7 +593,7 @@ function tapSlice() {
   if (state.cuts >= CUTS_NEEDED) {
     setStage('register');
     showLabel('8 perfect slices! 🍕');
-    if (inScene()) later(handOver, 600);
+    if (inKitchen()) updateNav();
     else setTimeout(() => { $('overlay-oven').classList.add('hidden'); scoreAndShow(); }, 800);
   } else {
     showLabel(['', 'Keep slicing! 🔪', 'Halfway there! 🔪', 'One more cut! 🔪'][state.cuts]);
@@ -682,7 +699,6 @@ function drawDecor() {
   const decos = ownedDecos();
   $('decorShelf').innerHTML = decos.map(u => `<span title="${u.name}">${u.emoji}</span>`).join('');
   $('decorShelf').classList.toggle('hidden', !decos.length);
-  $('sceneDecor').innerHTML = decorSpotsHtml(state.owned);
 }
 
 /* ============================== BOOT ============================== */
@@ -699,16 +715,33 @@ window.addEventListener('beforeunload', (e) => {
 
 function openShop(mode) {
   state.mode = mode;
-  $('screen-shop').classList.toggle('restaurant', inScene());
-  if (inScene()) $('wallOven').innerHTML = ovenSvg({ empty: true }); // the real #pizza slides in
+  $('screen-shop').classList.toggle('kitchen', inKitchen());
   $('screen-title').classList.remove('active');
   $('screen-shop').classList.add('active');
   state.line = makeLine(CUSTOMERS_PER_DAY);
   nextCustomer();
 }
 $('btnOpen').onclick = () => openShop('simple');
-$('btnRestaurant').onclick = () => openShop('restaurant');
-$('pizza').onclick = () => { if (inScene()) tapSlice(); };
+$('btnKitchen').onclick = () => openShop('kitchen');
+$('pizza').onclick = tapPizza;
+$('btnNext').onclick = nextStation;
+$('btnBack').onclick = prevStation;
+
+// swipe left = next station, right = back (the Next/Back buttons do the same for tappers).
+// Swipes that start on a drawer row are scrolling it, not changing station.
+let swipe = null;
+$('screen-shop').addEventListener('touchstart', (e) => {
+  const t = e.touches[0];
+  swipe = inKitchen() && !e.target.closest('.bins') ? { x: t.clientX, y: t.clientY } : null;
+}, { passive: true });
+$('screen-shop').addEventListener('touchend', (e) => {
+  if (!swipe) return;
+  const t = e.changedTouches[0];
+  const dx = t.clientX - swipe.x, dy = t.clientY - swipe.y;
+  swipe = null;
+  if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+  if (dx < 0) nextStation(); else prevStation();
+});
 $('btnServePizza').onclick = servePizza;
 $('btnClearPizza').onclick = () => { if (state.stage !== 'prep') return; state.pizza = freshPizza(); refreshPizza(); };
 function dayOver() { return state.dayServed >= CUSTOMERS_PER_DAY; }
